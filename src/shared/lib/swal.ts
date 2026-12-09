@@ -8,7 +8,7 @@ const CUSTOM_CLASS = {
   cancelButton: "aionn-swal-cancel",
 };
 
-export interface ConfirmActionOptions {
+interface ConfirmActionOptions {
   title: string;
   text?: string;
   confirmButtonText: string;
@@ -76,7 +76,7 @@ export async function confirmWithSwal({
   return result.isConfirmed;
 }
 
-export interface PromptActionOptions extends ConfirmActionOptions {
+interface PromptActionOptions extends ConfirmActionOptions {
   input?: "text" | "textarea";
   inputPlaceholder?: string;
   /** Validation message shown while the input is empty. */
@@ -128,32 +128,3 @@ export async function promptWithSwal({
   return typeof result.value === "string" ? result.value.trim() : "";
 }
 
-export type AlertVariant = "success" | "error" | "warning" | "info";
-
-/** Simple acknowledgement popup (no cancel button). */
-export async function alertWithSwal({
-  title,
-  text,
-  variant = "info",
-  confirmButtonText = "OK",
-}: {
-  title: string;
-  text?: string;
-  variant?: AlertVariant;
-  confirmButtonText?: string;
-}): Promise<void> {
-  const danger = variant === "error";
-  await Swal.fire({
-    title,
-    text,
-    icon: variant,
-    confirmButtonText,
-    buttonsStyling: false,
-    customClass: {
-      ...CUSTOM_CLASS,
-      confirmButton: danger
-        ? "aionn-swal-confirm aionn-swal-danger"
-        : "aionn-swal-confirm",
-    },
-  });
-}

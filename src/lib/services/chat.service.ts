@@ -28,7 +28,7 @@ interface SendMessageInput {
   metadata?: Record<string, unknown>;
 }
 
-export type ConversationScope = "ALL" | "BUYER" | "MERCHANT";
+type ConversationScope = "ALL" | "BUYER" | "MERCHANT";
 
 export const conversationService = {
   start(body: StartConversationInput) {

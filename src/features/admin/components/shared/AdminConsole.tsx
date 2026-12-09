@@ -160,34 +160,6 @@ export function AdminSearch({
   );
 }
 
-export function AdminSelect({
-  value,
-  onChange,
-  children,
-  className,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  className?: string;
-  ariaLabel?: string;
-}) {
-  return (
-    <select
-      value={value}
-      aria-label={ariaLabel}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn(
-        "cursor-pointer rounded-xl border border-gray-500 bg-white/5 px-3 py-2.5 text-sm text-slate-200 focus:border-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-500/30",
-        className,
-      )}
-    >
-      {children}
-    </select>
-  );
-}
-
 export function AdminEmpty({
   icon,
   title,
@@ -230,9 +202,6 @@ export function AdminTable({
   );
 }
 
-export const adminTh =
-  "px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400";
-
 export const adminTd = "px-4 py-3 align-middle text-sm text-slate-200";
 
 export const adminRow =
@@ -243,46 +212,3 @@ export const adminPrimaryClass =
 
 export const adminOutlineClass =
   "border-gray-400 text-slate-200 hover:border-gray-300 hover:bg-white/10";
-
-export function AdminTabs<T extends string>({
-  tabs,
-  value,
-  onChange,
-}: {
-  tabs: { value: T; label: string; count?: number }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="mb-5 inline-flex max-w-full flex-wrap rounded-xl border border-gray-400 bg-slate-800/80 p-1">
-      {tabs.map((tab) => {
-        const active = tab.value === value;
-        return (
-          <button
-            key={tab.value}
-            type="button"
-            onClick={() => onChange(tab.value)}
-            className={cn(
-              "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
-              active
-                ? "bg-purple-500/40 text-white"
-                : "text-slate-300 hover:bg-white/10 hover:text-white",
-            )}
-          >
-            {tab.label}
-            {typeof tab.count === "number" && (
-              <span
-                className={cn(
-                  "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-                  active ? "bg-white/20" : "bg-white/10 text-slate-300",
-                )}
-              >
-                {tab.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}

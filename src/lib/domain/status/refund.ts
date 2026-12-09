@@ -1,6 +1,6 @@
 import type { Order, Payment } from "@/types";
 
-export type RefundState =
+type RefundState =
   | { kind: "none" }
   | { kind: "pending"; amount: number }
   | { kind: "partial"; refunded: number; remaining: number }

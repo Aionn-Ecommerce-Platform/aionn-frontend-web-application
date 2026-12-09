@@ -3,7 +3,7 @@
 import { Loader2, type LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
-export type RowActionTone =
+type RowActionTone =
   | "neutral"
   | "success"
   | "danger"

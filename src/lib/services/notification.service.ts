@@ -59,7 +59,7 @@ export const notificationService = {
   },
 };
 
-export interface CampaignAnalyticsSummary {
+interface CampaignAnalyticsSummary {
   campaignId: string;
   sentCount: number;
   readCount: number;
