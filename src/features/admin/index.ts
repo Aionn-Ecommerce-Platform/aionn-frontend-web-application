@@ -11,6 +11,7 @@ export {
   adminTh,
   adminTd,
   adminRow,
+  adminOutlineClass,
   adminPrimaryClass,
   AdminTabs,
 } from "./components/shared/AdminConsole";

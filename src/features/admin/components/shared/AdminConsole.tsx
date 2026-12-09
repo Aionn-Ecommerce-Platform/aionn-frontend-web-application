@@ -103,7 +103,7 @@ export function AdminStats({
         return (
           <div
             key={stat.label}
-            className="flex items-center gap-3 rounded-2xl border border-gray-600 bg-white/[0.04] p-3.5"
+            className="flex items-center gap-3 rounded-2xl border border-gray-500 bg-white/[0.04] p-3.5"
           >
             <Icon
               size={24}
@@ -154,7 +154,7 @@ export function AdminSearch({
         aria-label={ariaLabel ?? placeholder}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-gray-500 bg-white/5 py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+        className="w-full rounded-xl border border-gray-500 bg-white/5 py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
       />
     </div>
   );
@@ -206,7 +206,7 @@ export function AdminEmpty({
       title={title}
       description={description}
       action={action}
-      className="rounded-2xl border border-gray-600 bg-white/[0.03]"
+      className="rounded-2xl border border-gray-500 bg-white/[0.03]"
     />
   );
 }
@@ -221,7 +221,7 @@ export function AdminTable({
   return (
     <div
       className={cn(
-        "overflow-x-auto rounded-2xl border border-gray-600 bg-white/[0.04]",
+        "admin-table-scroll overflow-x-auto rounded-2xl border border-gray-500 bg-white/[0.04]",
         className,
       )}
     >
@@ -236,10 +236,13 @@ export const adminTh =
 export const adminTd = "px-4 py-3 align-middle text-sm text-slate-200";
 
 export const adminRow =
-  "border-b border-slate-600/60 transition-colors last:border-0 hover:bg-white/[0.04]";
+  "border-b border-slate-500/60 transition-colors last:border-0 hover:bg-white/[0.04]";
 
 export const adminPrimaryClass =
-  "inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-purple-900/40 transition-all hover:from-purple-500 hover:to-fuchsia-500 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-w-[104px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-purple-900/40 transition-all hover:from-purple-500 hover:to-fuchsia-500 disabled:cursor-not-allowed disabled:opacity-60";
+
+export const adminOutlineClass =
+  "border-gray-400 text-slate-200 hover:border-gray-300 hover:bg-white/10";
 
 export function AdminTabs<T extends string>({
   tabs,
@@ -251,7 +254,7 @@ export function AdminTabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap gap-2">
+    <div className="mb-5 inline-flex max-w-full flex-wrap rounded-xl border border-gray-400 bg-slate-800/80 p-1">
       {tabs.map((tab) => {
         const active = tab.value === value;
         return (
@@ -260,10 +263,10 @@ export function AdminTabs<T extends string>({
             type="button"
             onClick={() => onChange(tab.value)}
             className={cn(
-              "cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors",
+              "cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
               active
-                ? "border-purple-400/50 bg-purple-600 text-white shadow-md shadow-purple-900/40"
-                : "border-gray-500 bg-white/5 text-slate-200 hover:border-gray-400 hover:bg-white/10 hover:text-white",
+                ? "bg-purple-500/40 text-white"
+                : "text-slate-300 hover:bg-white/10 hover:text-white",
             )}
           >
             {tab.label}
