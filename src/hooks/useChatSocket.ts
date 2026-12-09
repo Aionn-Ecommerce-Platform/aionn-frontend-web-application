@@ -106,10 +106,10 @@ export function useChatSocket({
         msg.senderId !== currentUserIdRef.current
       ) {
         void conversationService.markRead(msg.conversationId).then(() => {
-          qc.invalidateQueries({ queryKey: qk.unreadCounts });
+          qc.invalidateQueries({ queryKey: ["chat", "unread-counts"] });
         });
       } else {
-        qc.invalidateQueries({ queryKey: qk.unreadCounts });
+        qc.invalidateQueries({ queryKey: ["chat", "unread-counts"] });
       }
     },
     [qc],

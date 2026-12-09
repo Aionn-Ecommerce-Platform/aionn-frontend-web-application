@@ -4,6 +4,7 @@ import {
   Suspense,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,18 +23,27 @@ import {
   ImagePlus,
   Store,
   Flag,
+  UserX,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { AppImage, Avatar, EmptyState, Modal } from "@/shared/ui";
+import {
+  AppImage,
+  Avatar,
+  ConfirmDialog,
+  EmptyState,
+  Modal,
+} from "@/shared/ui";
 import StateView from "@/shared/ui/StateView";
 import AuthGuard from "@/components/auth/AuthGuard";
 import Sidebar from "@/components/layout/Sidebar";
 import {
+  blockService,
   conversationService,
   messageService,
   feedbackService,
 } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
+import { resolveSelfParticipantId } from "@/lib/domain/chat";
 import { AIONN_SUPPORT_PEER_ID } from "@/lib/services/chat.service";
 import { useAuthStore } from "@/stores/auth.store";
 import { getErrorMessage } from "@/shared/lib/errors";
@@ -42,15 +52,28 @@ import { useTranslation, useChatSocket } from "@/hooks";
 import { formatTime, formatDateTime } from "@/shared/lib/utils";
 import type { ChatConversation, ChatMessage } from "@/types";
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function ChatInner({
   variant = "member",
-}: { variant?: "member" | "console" } = {}) {
+  supportOnly = false,
+}: {
+  variant?: "member" | "console";
+  supportOnly?: boolean;
+} = {}) {
   const { t, locale } = useTranslation();
   const isConsole = variant === "console";
   const searchParams = useSearchParams();
   const presetConversationId = searchParams.get("conversationId");
   const { isAuthenticated, isInitializing, user } = useAuthStore();
   const userId = user?.userId;
+  const isAdmin = (user?.roles ?? []).some((role) =>
+    ["SYSTEM_ADMIN", "CS_ADMIN", "ROLE_SYSTEM_ADMIN", "ROLE_CS_ADMIN"].includes(
+      role,
+    ),
+  );
+  const chatScope = isAdmin ? "ALL" : isConsole ? "MERCHANT" : "BUYER";
   const qc = useQueryClient();
 
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -62,37 +85,47 @@ export function ChatInner({
   const deferredSearch = useDeferredValue(search);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const messagesContentRef = useRef<HTMLDivElement | null>(null);
   const lastMessageCountRef = useRef(0);
   const lastConversationIdRef = useRef<string | null>(null);
+  const stickToBottomRef = useRef(true);
 
   const cachedFirstConvId =
     qc.getQueryData<ChatConversation[]>(
-      qk.conversations({ includeArchived: true, limit: 50 }),
+      qk.conversations({
+        includeArchived: true,
+        limit: 50,
+        scope: chatScope,
+        supportOnly,
+      }),
     )?.[0]?.conversationId ?? null;
 
   const effectiveSelectedId =
     selectedId ?? presetConversationId ?? cachedFirstConvId;
-
-  const { isConnected, isPartnerTyping, sendTyping } = useChatSocket({
-    activeConversationId: effectiveSelectedId,
-    currentUserId: userId,
-    enabled: !isInitializing && isAuthenticated,
-  });
 
   const { data: conversations, isLoading: loadingConvs } = useQuery({
     queryKey: qk.conversations({
       includeArchived: true,
       limit: 50,
       search: deferredSearch.trim(),
+      scope: chatScope,
+      supportOnly,
     }),
-    queryFn: () =>
-      conversationService.listMine({
+    queryFn: async () => {
+      const rows = await conversationService.listMine({
         includeArchived: true,
         limit: 50,
         search: deferredSearch.trim() || undefined,
-      }),
+        scope: chatScope,
+      });
+      return supportOnly
+        ? rows.filter(
+            (conversation) => conversation.merchantId === AIONN_SUPPORT_PEER_ID,
+          )
+        : rows;
+    },
     enabled: !isInitializing && isAuthenticated,
-    refetchInterval: isConnected ? false : 10000,
+    refetchInterval: 10000,
   });
 
   const activeCount = useMemo(
@@ -118,6 +151,31 @@ export function ChatInner({
       ) ?? null
     );
   }, [conversations, effectiveSelectedId]);
+
+  const isSupportConversation =
+    activeConv?.merchantId === AIONN_SUPPORT_PEER_ID;
+  // In the merchant console the current participant is the merchant itself
+  // (participant.userId / message.senderId use the merchantId), while the
+  // member inbox uses the signed-in user id.
+  const myParticipantId = resolveSelfParticipantId(
+    activeConv,
+    userId,
+    isConsole,
+  );
+
+  const { isConnected, isPartnerTyping, sendTyping } = useChatSocket({
+    activeConversationId: effectiveSelectedId,
+    currentUserId: myParticipantId,
+    enabled: !isInitializing && isAuthenticated,
+  });
+
+  const otherParticipant =
+    activeConv?.participants.find((p) => p.userId !== myParticipantId) ?? null;
+  const canVisitStore =
+    Boolean(activeConv?.merchantId) && !isSupportConversation;
+  const canBlock = Boolean(otherParticipant) && !isSupportConversation;
+  const canReport = Boolean(otherParticipant) && !isSupportConversation;
+  const hasMoreMenu = canVisitStore || canBlock || canReport;
 
   const wasConnectedRef = useRef(false);
   useEffect(() => {
@@ -151,48 +209,68 @@ export function ChatInner({
     );
   }, [messages]);
 
-  useEffect(() => {
+  const handleMessagesScroll = () => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 80;
+  };
+
+  // Pin the viewport to the newest message before the browser paints, then
+  // repeat after images/layout settle. This avoids the visible top-to-bottom
+  // jump when a conversation first loads.
+  useIsomorphicLayoutEffect(() => {
     const count = sortedMessages.length;
     const conversationChanged =
       lastConversationIdRef.current !== effectiveSelectedId;
     const newMessageAppended =
       !conversationChanged && count > lastMessageCountRef.current;
 
-    const container = messagesContainerRef.current;
-    if (container) {
-      if (conversationChanged) {
-        container.scrollTop = container.scrollHeight;
-        // Re-scroll next frame, after images/motion settle the DOM height.
-        requestAnimationFrame(() => {
-          if (messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTop =
-              messagesContainerRef.current.scrollHeight;
-          }
-        });
-      } else if (newMessageAppended) {
-        container.scrollTo({
-          top: container.scrollHeight,
-          behavior: "smooth",
-        });
-        requestAnimationFrame(() => {
-          if (messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTo({
-              top: messagesContainerRef.current.scrollHeight,
-              behavior: "smooth",
-            });
-          }
-        });
-      }
+    if (conversationChanged) {
+      stickToBottomRef.current = true;
+    }
+
+    if (conversationChanged || newMessageAppended) {
+      stickToBottomRef.current = true;
+      const pin = () => {
+        const container = messagesContainerRef.current;
+        if (container) container.scrollTop = container.scrollHeight;
+      };
+      pin();
+      const raf = requestAnimationFrame(pin);
+      const timers = [80, 200, 400].map((ms) => window.setTimeout(pin, ms));
+      lastConversationIdRef.current = effectiveSelectedId;
+      lastMessageCountRef.current = count;
+      return () => {
+        cancelAnimationFrame(raf);
+        timers.forEach((id) => window.clearTimeout(id));
+      };
     }
 
     lastConversationIdRef.current = effectiveSelectedId;
     lastMessageCountRef.current = count;
   }, [sortedMessages, effectiveSelectedId]);
 
+  // Keep the bottom pinned while images load and grow the message list,
+  // as long as the user has not scrolled up.
+  useEffect(() => {
+    const content = messagesContentRef.current;
+    const container = messagesContainerRef.current;
+    if (!content || !container) return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottomRef.current) {
+        container.scrollTop = container.scrollHeight;
+      }
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [effectiveSelectedId, activeConv?.conversationId]);
+
   useEffect(() => {
     if (isInitializing || !isAuthenticated || !effectiveSelectedId) return;
     void conversationService.markRead(effectiveSelectedId).then(() => {
-      qc.invalidateQueries({ queryKey: qk.unreadCounts });
+      qc.invalidateQueries({ queryKey: qk.unreadCounts(chatScope) });
       qc.invalidateQueries({ queryKey: ["chat", "conversations"] });
     });
   }, [
@@ -201,6 +279,7 @@ export function ChatInner({
     isAuthenticated,
     isInitializing,
     qc,
+    chatScope,
   ]);
 
   const handleMessageSent = (msg: ChatMessage) => {
@@ -210,7 +289,7 @@ export function ChatInner({
     );
     void qc.invalidateQueries({ queryKey: qk.messages(targetConversationId) });
     void conversationService.markRead(targetConversationId).then(() => {
-      qc.invalidateQueries({ queryKey: qk.unreadCounts });
+      qc.invalidateQueries({ queryKey: qk.unreadCounts(chatScope) });
       qc.invalidateQueries({ queryKey: ["chat", "conversations"] });
     });
   };
@@ -271,6 +350,20 @@ export function ChatInner({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["chat", "conversations"] });
       toast.success(t("chat.unarchiveSuccess"));
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const [blockTarget, setBlockTarget] = useState<string | null>(null);
+
+  const blockMutation = useMutation({
+    mutationFn: (blockedId: string) => blockService.block({ blockedId }),
+    onSuccess: () => {
+      toast.success(t("chat.blockSuccess"));
+      setBlockTarget(null);
+      setMoreMenuOpen(false);
+      qc.invalidateQueries({ queryKey: ["chat", "conversations"] });
+      qc.invalidateQueries({ queryKey: qk.chatBlocks });
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -388,7 +481,7 @@ export function ChatInner({
     return (
       <AnimatePresence initial={false}>
         {sortedMessages.map((msg) => {
-          const isMe = msg.senderId === userId;
+          const isMe = msg.senderId === myParticipantId;
           const fullDateTime = formatMessageDateTime(msg.sentAt, locale);
           return (
             <motion.div
@@ -493,7 +586,9 @@ export function ChatInner({
                       isConsole ? "text-white" : "text-gray-950"
                     }`}
                   >
-                    {t("chat.title")}
+                    {supportOnly
+                      ? t("adminChat.supportTitle")
+                      : t("chat.title")}
                   </h2>
                   <div className="relative">
                     <Search
@@ -596,19 +691,26 @@ export function ChatInner({
                     >
                       {tab === "archived"
                         ? t("chat.noArchivedConversations")
-                        : t("chat.noConversations")}
+                        : supportOnly
+                          ? t("adminChat.supportNoConversations")
+                          : t("chat.noConversations")}
                     </div>
                   ) : (
                     filtered.map((conv) => {
                       const isSupport =
                         conv.merchantId === AIONN_SUPPORT_PEER_ID;
-                      const isBuyer = conv.buyerId === userId;
+                      const myId = resolveSelfParticipantId(
+                        conv,
+                        userId,
+                        isConsole,
+                      );
+                      const isBuyer = conv.buyerId === myId;
                       const other =
                         isSupport && !isBuyer
                           ? conv.participants.find(
                               (p) => p.userId === conv.buyerId,
                             )
-                          : conv.participants.find((p) => p.userId !== userId);
+                          : conv.participants.find((p) => p.userId !== myId);
                       const name =
                         isSupport && isBuyer
                           ? t("chat.supportName")
@@ -619,7 +721,7 @@ export function ChatInner({
                       const isSelected =
                         effectiveSelectedId === conv.conversationId;
                       const senderPrefix =
-                        conv.lastMessageSenderId === userId
+                        conv.lastMessageSenderId === myId
                           ? `${t("chat.you")}: `
                           : "";
                       const previewText = conv.lastMessagePreview
@@ -702,15 +804,31 @@ export function ChatInner({
                     <StateView
                       tone="dark"
                       icon={MessageCircle}
-                      title={t("chat.selectConversation")}
-                      description={t("chat.selectConversationDesc")}
+                      title={t(
+                        supportOnly
+                          ? "adminChat.supportSelectConversation"
+                          : "chat.selectConversation",
+                      )}
+                      description={t(
+                        supportOnly
+                          ? "adminChat.supportSelectConversationDesc"
+                          : "chat.selectConversationDesc",
+                      )}
                       className="flex-1"
                     />
                   ) : (
                     <EmptyState
                       icon={MessageCircle}
-                      title={t("chat.selectConversation")}
-                      description={t("chat.selectConversationDesc")}
+                      title={t(
+                        supportOnly
+                          ? "adminChat.supportSelectConversation"
+                          : "chat.selectConversation",
+                      )}
+                      description={t(
+                        supportOnly
+                          ? "adminChat.supportSelectConversationDesc"
+                          : "chat.selectConversationDesc",
+                      )}
                       className="flex-1"
                     />
                   )
@@ -727,14 +845,19 @@ export function ChatInner({
                         {(() => {
                           const isSupport =
                             activeConv.merchantId === AIONN_SUPPORT_PEER_ID;
-                          const isBuyer = activeConv.buyerId === userId;
+                          const myId = resolveSelfParticipantId(
+                            activeConv,
+                            userId,
+                            isConsole,
+                          );
+                          const isBuyer = activeConv.buyerId === myId;
                           const other =
                             isSupport && !isBuyer
                               ? activeConv.participants.find(
                                   (p) => p.userId === activeConv.buyerId,
                                 )
                               : activeConv.participants.find(
-                                  (p) => p.userId !== userId,
+                                  (p) => p.userId !== myId,
                                 );
                           const name =
                             isSupport && isBuyer
@@ -810,119 +933,104 @@ export function ChatInner({
                         >
                           <Archive size={17} />
                         </button>
-                        <button
-                          onClick={() => setMoreMenuOpen((prev) => !prev)}
-                          className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                            moreMenuOpen
-                              ? isConsole
-                                ? "bg-white/10 text-white"
-                                : "bg-gray-100 text-gray-900"
-                              : isConsole
-                                ? "text-slate-400 hover:text-white hover:bg-white/10"
-                                : "text-gray-400 hover:text-gray-900 hover:bg-gray-100"
-                          }`}
-                          aria-label={t("chat.more")}
-                          title={t("chat.more")}
-                        >
-                          <MoreVertical size={17} />
-                        </button>
-
-                        <AnimatePresence>
-                          {moreMenuOpen && (
-                            <motion.div
-                              initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                              animate={{ opacity: 1, scale: 1, y: 0 }}
-                              exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                              transition={{ duration: 0.12 }}
-                              className={`absolute right-0 top-full mt-1.5 w-52 rounded-2xl p-1.5 z-30 ${
-                                isConsole
-                                  ? "bg-console-panel-raised border border-gray-600 shadow-2xl shadow-black/40"
-                                  : "bg-white shadow-[0_4px_20px_rgba(0,0,0,0.08)] border border-gray-100"
+                        {hasMoreMenu && (
+                          <>
+                            <button
+                              onClick={() => setMoreMenuOpen((prev) => !prev)}
+                              className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                                moreMenuOpen
+                                  ? isConsole
+                                    ? "bg-white/10 text-white"
+                                    : "bg-gray-100 text-gray-900"
+                                  : isConsole
+                                    ? "text-slate-400 hover:text-white hover:bg-white/10"
+                                    : "text-gray-400 hover:text-gray-900 hover:bg-gray-100"
                               }`}
+                              aria-label={t("chat.more")}
+                              title={t("chat.more")}
                             >
-                              {activeConv.merchantId &&
-                                activeConv.merchantId !==
-                                  AIONN_SUPPORT_PEER_ID && (
-                                <Link
-                                  href={`/merchants/${activeConv.merchantId}`}
-                                  onClick={() => setMoreMenuOpen(false)}
-                                  className={`flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium rounded-xl transition-colors ${
+                              <MoreVertical size={17} />
+                            </button>
+
+                            <AnimatePresence>
+                              {moreMenuOpen && (
+                                <motion.div
+                                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                                  transition={{ duration: 0.12 }}
+                                  className={`absolute right-0 top-full mt-1.5 w-52 rounded-2xl p-1.5 z-30 ${
                                     isConsole
-                                      ? "text-slate-200 hover:text-white hover:bg-white/10"
-                                      : "text-gray-700 hover:text-gray-950 hover:bg-gray-50"
+                                      ? "bg-console-panel-raised border border-gray-600 shadow-2xl shadow-black/40"
+                                      : "bg-white shadow-[0_4px_20px_rgba(0,0,0,0.08)] border border-gray-100"
                                   }`}
                                 >
-                                  <Store
-                                    size={15}
-                                    className={
-                                      isConsole
-                                        ? "text-slate-400"
-                                        : "text-gray-400"
-                                    }
-                                  />
-                                  <span>{t("chat.visitStore")}</span>
-                                </Link>
+                                  {canVisitStore && (
+                                    <Link
+                                      href={`/merchants/${activeConv.merchantId}`}
+                                      onClick={() => setMoreMenuOpen(false)}
+                                      className={`flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium rounded-xl transition-colors ${
+                                        isConsole
+                                          ? "text-slate-200 hover:text-white hover:bg-white/10"
+                                          : "text-gray-700 hover:text-gray-950 hover:bg-gray-50"
+                                      }`}
+                                    >
+                                      <Store
+                                        size={15}
+                                        className={
+                                          isConsole
+                                            ? "text-slate-400"
+                                            : "text-gray-400"
+                                        }
+                                      />
+                                      <span>{t("chat.visitStore")}</span>
+                                    </Link>
+                                  )}
+
+                                  {canBlock && otherParticipant && (
+                                    <button
+                                      onClick={() => {
+                                        setMoreMenuOpen(false);
+                                        setBlockTarget(otherParticipant.userId);
+                                      }}
+                                      className={`flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium rounded-xl transition-colors text-left cursor-pointer ${
+                                        isConsole
+                                          ? "text-slate-200 hover:text-white hover:bg-white/10"
+                                          : "text-gray-700 hover:text-gray-950 hover:bg-gray-50"
+                                      }`}
+                                    >
+                                      <UserX
+                                        size={15}
+                                        className={
+                                          isConsole
+                                            ? "text-slate-400"
+                                            : "text-gray-400"
+                                        }
+                                      />
+                                      <span>{t("chat.block")}</span>
+                                    </button>
+                                  )}
+
+                                  {canReport && (
+                                    <button
+                                      onClick={() => {
+                                        setMoreMenuOpen(false);
+                                        setReportModalOpen(true);
+                                      }}
+                                      className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors text-left cursor-pointer"
+                                    >
+                                      <Flag
+                                        size={15}
+                                        className="text-rose-500"
+                                      />
+                                      <span>{t("chat.reportStore")}</span>
+                                    </button>
+                                  )}
+                                </motion.div>
                               )}
-
-                              <button
-                                onClick={() => {
-                                  setMoreMenuOpen(false);
-                                  if (activeConv.archived) {
-                                    unarchiveMutation.mutate(
-                                      activeConv.conversationId,
-                                    );
-                                  } else {
-                                    archiveMutation.mutate(
-                                      activeConv.conversationId,
-                                    );
-                                  }
-                                }}
-                                disabled={
-                                  archiveMutation.isPending ||
-                                  unarchiveMutation.isPending
-                                }
-                                className={`flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium rounded-xl transition-colors text-left cursor-pointer ${
-                                  isConsole
-                                    ? "text-slate-200 hover:text-white hover:bg-white/10"
-                                    : "text-gray-700 hover:text-gray-950 hover:bg-gray-50"
-                                }`}
-                              >
-                                <Archive
-                                  size={15}
-                                  className={
-                                    isConsole
-                                      ? "text-slate-400"
-                                      : "text-gray-400"
-                                  }
-                                />
-                                <span>
-                                  {activeConv.archived
-                                    ? t("chat.unarchive")
-                                    : t("chat.archive")}
-                                </span>
-                              </button>
-
-                              {(() => {
-                                const hasOther = activeConv.participants.some(
-                                  (p) => p.userId !== userId,
-                                );
-                                if (!hasOther) return null;
-                                return (
-                                  <button
-                                    onClick={() => {
-                                      setMoreMenuOpen(false);
-                                      setReportModalOpen(true);
-                                    }}
-                                    className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors text-left cursor-pointer"
-                                  >
-                                    <Flag size={15} className="text-rose-500" />
-                                    <span>{t("chat.reportStore")}</span>
-                                  </button>
-                                );
-                              })()}
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                            </AnimatePresence>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -962,26 +1070,29 @@ export function ChatInner({
 
                     <div
                       ref={messagesContainerRef}
-                      className={`flex-1 overflow-y-auto p-5 space-y-3.5 ${
+                      onScroll={handleMessagesScroll}
+                      className={`flex-1 overflow-y-auto p-5 ${
                         isConsole ? "bg-black/10" : "bg-gray-50/20"
                       }`}
                     >
-                      {renderMessages()}
-                      {isPartnerTyping && (
-                        <div
-                          className={`flex items-center gap-2 px-1 text-xs font-medium italic animate-pulse ${
-                            isConsole ? "text-slate-400" : "text-gray-500"
-                          }`}
-                        >
-                          <span className="inline-flex gap-1 items-center">
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:-0.3s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:-0.15s]" />
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce" />
-                          </span>
-                          <span>{t("chat.typing")}</span>
-                        </div>
-                      )}
-                      <div ref={messagesEndRef} />
+                      <div ref={messagesContentRef} className="space-y-3.5">
+                        {renderMessages()}
+                        {isPartnerTyping && (
+                          <div
+                            className={`flex items-center gap-2 px-1 text-xs font-medium italic animate-pulse ${
+                              isConsole ? "text-slate-400" : "text-gray-500"
+                            }`}
+                          >
+                            <span className="inline-flex gap-1 items-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:-0.3s]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:-0.15s]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce" />
+                            </span>
+                            <span>{t("chat.typing")}</span>
+                          </div>
+                        )}
+                        <div ref={messagesEndRef} />
+                      </div>
                     </div>
 
                     <div
@@ -1078,6 +1189,16 @@ export function ChatInner({
         </div>
       </div>
 
+      <ConfirmDialog
+        isOpen={blockTarget !== null}
+        onClose={() => setBlockTarget(null)}
+        onConfirm={() => blockTarget && blockMutation.mutate(blockTarget)}
+        title={t("chat.blockTitle")}
+        message={t("chat.blockMessage")}
+        confirmLabel={t("chat.blockConfirm")}
+        loading={blockMutation.isPending}
+      />
+
       <Modal
         isOpen={reportModalOpen}
         onClose={() => {
@@ -1160,7 +1281,7 @@ export function ChatInner({
               disabled={reportMutation.isPending}
               onClick={() => {
                 const other = activeConv?.participants.find(
-                  (p) => p.userId !== userId,
+                  (p) => p.userId !== myParticipantId,
                 );
                 const targetId = other?.userId || activeConv?.conversationId;
                 const baseName =
@@ -1212,7 +1333,7 @@ function formatMessageDateTime(
 
 export default function ChatPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER", "CS_ADMIN", "SYSTEM_ADMIN"]}>
       <Suspense fallback={null}>
         <ChatInner />
       </Suspense>

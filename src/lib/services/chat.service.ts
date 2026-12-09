@@ -28,6 +28,8 @@ interface SendMessageInput {
   metadata?: Record<string, unknown>;
 }
 
+export type ConversationScope = "ALL" | "BUYER" | "MERCHANT";
+
 export const conversationService = {
   start(body: StartConversationInput) {
     return api.post<ChatConversation>("/chat/conversations", body);
@@ -38,19 +40,28 @@ export const conversationService = {
   },
 
   listMine(
-    params: { includeArchived?: boolean; limit?: number; search?: string } = {},
+    params: {
+      includeArchived?: boolean;
+      limit?: number;
+      search?: string;
+      scope?: ConversationScope;
+    } = {},
   ) {
     return api.get<ChatConversation[]>("/chat/conversations", {
       query: {
         includeArchived: params.includeArchived ?? false,
         limit: params.limit ?? 50,
         search: params.search,
+        scope: params.scope ?? "ALL",
       },
     });
   },
 
-  unreadCounts() {
-    return api.get<Record<string, number>>("/chat/conversations/unread-counts");
+  unreadCounts(scope: ConversationScope = "ALL") {
+    return api.get<Record<string, number>>(
+      "/chat/conversations/unread-counts",
+      { query: { scope } },
+    );
   },
 
   adminList(params: { search?: string; page?: number; size?: number } = {}) {
@@ -85,9 +96,13 @@ export const conversationService = {
     );
   },
 
-  requestSupport(conversationId: string) {
+  requestSupport(
+    conversationId: string,
+    body: { displayName?: string; avatarUrl?: string } = {},
+  ) {
     return api.post<ChatConversation>(
       `/chat/conversations/${conversationId}/support`,
+      body,
     );
   },
 };

@@ -42,6 +42,10 @@ function NotificationsInner() {
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(
     null,
   );
+  // Keep the last opened notification mounted while the modal plays its leave
+  // animation, so the panel does not collapse into an empty "ghost" dialog.
+  const [detailNotif, setDetailNotif] = useState<NotificationItem | null>(null);
+  const detail = selectedNotif ?? detailNotif;
 
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
@@ -283,24 +287,22 @@ function NotificationsInner() {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-3 border-b border-gray-300 bg-gray-50/70 px-4 py-2.5 sm:px-5">
+            <div className="flex flex-wrap items-center gap-3 border-b border-gray-300 bg-gray-50/70 px-4 py-3.5 sm:px-5">
               <input
                 type="checkbox"
                 checked={allPageSelected}
                 onChange={toggleSelectPage}
                 aria-label={t("notifications.selectAll")}
-                className="h-4 w-4 rounded border-gray-400 accent-gray-950 cursor-pointer"
+                className="h-[18px] w-[18px] rounded border-gray-400 accent-gray-950 cursor-pointer"
               />
-              <span className="text-xs font-semibold text-gray-600">
-                {selectedIds.size > 0
-                  ? t("notifications.selectedCount").replace(
-                      "{count}",
-                      String(selectedIds.size),
-                    )
-                  : t("notifications.selectAll")}
-              </span>
               {selectedIds.size > 0 && (
                 <>
+                  <span className="text-xs font-semibold text-gray-600">
+                    {t("notifications.selectedCount").replace(
+                      "{count}",
+                      String(selectedIds.size),
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={handleMarkSelectedRead}
@@ -344,6 +346,7 @@ function NotificationsInner() {
                       onClick={() => {
                         if (!read) markRead.mutate(notif.notiId);
                         setSelectedNotif(notif);
+                        setDetailNotif(notif);
                       }}
                       className={`p-4 sm:p-5 flex items-start gap-4 cursor-pointer transition-colors ${
                         read
@@ -366,7 +369,7 @@ function NotificationsInner() {
                       </div>
 
                       <div
-                        className={`flex h-12 w-12 shrink-0 self-center items-center justify-center [&>svg]:h-7 [&>svg]:w-7 ${
+                        className={`flex h-10 w-10 shrink-0 self-center items-center justify-center [&>svg]:h-5 [&>svg]:w-5 ${
                           read ? "opacity-60" : ""
                         }`}
                       >
@@ -411,7 +414,7 @@ function NotificationsInner() {
                         className="self-center p-1.5 text-red-500 hover:text-red-600 bg-transparent transition-colors shrink-0 cursor-pointer"
                         aria-label={t("notifications.deleteLabel")}
                       >
-                        <Trash2 size={20} />
+                        <Trash2 size={18} />
                       </button>
                     </motion.div>
                   );
@@ -438,9 +441,9 @@ function NotificationsInner() {
         title={t("notifications.detailTitle")}
         size="md"
       >
-        {selectedNotif &&
+        {detail &&
           (() => {
-            const content = `${selectedNotif.subject ?? ""} ${selectedNotif.content ?? ""}`;
+            const content = `${detail.subject ?? ""} ${detail.content ?? ""}`;
             const orderMatch = /ORD_[a-z0-9]+/i.exec(content);
             const orderId = orderMatch ? orderMatch[0] : null;
 
@@ -450,15 +453,17 @@ function NotificationsInner() {
             if (orderId) {
               actionLabel = `${t("notifications.viewOrder")} (${orderId})`;
               actionUrl = `/orders/${orderId}`;
-            } else if (selectedNotif.category === "SECURITY") {
+            } else if (detail.category === "SECURITY") {
               actionLabel = t("notifications.viewSecurity");
               actionUrl = "/account/security";
-            } else if (selectedNotif.category === "PROMOTION") {
+            } else if (detail.category === "PROMOTION") {
               actionLabel = t("notifications.viewVouchers");
               actionUrl = "/vouchers";
-            } else if (selectedNotif.category === "CHAT") {
+            } else if (detail.category === "CHAT") {
               actionLabel = t("notifications.openChat");
-              actionUrl = "/chat";
+              actionUrl = detail.conversationId
+                ? `/chat?conversationId=${detail.conversationId}`
+                : "/chat";
             } else if (/security|auth|login/i.test(content)) {
               actionLabel = t("notifications.viewSecurity");
               actionUrl = "/account/security";
@@ -467,30 +472,31 @@ function NotificationsInner() {
               actionUrl = "/vouchers";
             } else if (/chat|message/i.test(content)) {
               actionLabel = t("notifications.openChat");
-              actionUrl = "/chat";
+              actionUrl = detail.conversationId
+                ? `/chat?conversationId=${detail.conversationId}`
+                : "/chat";
             }
 
             return (
               <div className="space-y-5">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-gray-50 border border-gray-400 flex items-center justify-center shrink-0">
-                    {categoryIcons[selectedNotif.category] ?? (
+                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0">
+                    {categoryIcons[detail.category] ?? (
                       <Bell size={20} className="text-gray-500" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <h3 className="text-base font-bold text-gray-950 leading-snug">
-                      {selectedNotif.subject ??
-                        t("notifications.defaultSubject")}
+                      {detail.subject ?? t("notifications.defaultSubject")}
                     </h3>
                     <p className="text-xs text-gray-400 mt-1">
-                      {formatDateTime(selectedNotif.createdAt, locale)}
+                      {formatDateTime(detail.createdAt, locale)}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-gray-50/70 border border-gray-100 text-sm text-gray-800 leading-relaxed whitespace-pre-wrap font-medium">
-                  {(selectedNotif.content ?? "").replace(/\\n/g, "\n")}
+                <div className="p-4 rounded-2xl bg-gray-50/70 border border-gray-300 text-sm text-gray-800 leading-relaxed whitespace-pre-wrap font-medium">
+                  {(detail.content ?? "").replace(/\\n/g, "\n")}
                 </div>
 
                 <div className="flex items-center justify-end gap-2.5 pt-2">

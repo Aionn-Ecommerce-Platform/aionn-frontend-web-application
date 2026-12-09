@@ -29,57 +29,21 @@ export const notificationService = {
   dispatch(body: {
     eventType: string;
     userId: string;
-    variables: Record<string, string>;
+    category: string;
+    context: Record<string, string>;
+    channels?: string[];
   }) {
     return api.post<void>("/notifications/dispatch", body);
   },
-};
 
-export interface ProviderResult {
-  providerId: string;
-  channel: string;
-  providerType: string;
-  config: string;
-  rateLimitPerMinute: number;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface TemplateResult {
-  templateId: string;
-  eventType: string;
-  channel: string;
-  category: string;
-  locale: string;
-  subject: string;
-  content: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export const notificationProviderService = {
-  configure(body: {
-    channel: string;
-    providerType: string;
-    config: string;
-    rateLimitPerMinute?: number;
+  dispatchCustom(body: {
+    userId: string;
+    title: string;
+    content: string;
+    category?: string;
+    channels?: string[];
   }) {
-    return api.post<ProviderResult>("/notifications/providers", body);
-  },
-
-  update(
-    providerId: string,
-    body: { config: string; rateLimitPerMinute?: number; active: boolean },
-  ) {
-    return api.put<ProviderResult>(
-      `/notifications/providers/${providerId}`,
-      body,
-    );
-  },
-
-  list() {
-    return api.get<ProviderResult[]>("/notifications/providers");
+    return api.post<void>("/notifications/dispatch/custom", body);
   },
 
   analytics(campaignId: string) {
@@ -87,34 +51,18 @@ export const notificationProviderService = {
       query: { campaignId },
     });
   },
-};
 
-export const notificationTemplateService = {
-  create(body: {
-    eventType: string;
-    channel: string;
-    category: string;
-    locale: string;
-    subject: string;
-    content: string;
-  }) {
-    return api.post<TemplateResult>("/notifications/templates", body);
-  },
-
-  update(templateId: string, body: { subject: string; content: string }) {
-    return api.put<TemplateResult>(
-      `/notifications/templates/${templateId}`,
-      body,
+  analyticsCampaigns() {
+    return api.get<CampaignAnalyticsSummary[]>(
+      "/notifications/analytics/campaigns",
     );
   },
-
-  get(templateId: string) {
-    return api.get<TemplateResult>(`/notifications/templates/${templateId}`);
-  },
-
-  list(limit = 100) {
-    return api.get<TemplateResult[]>("/notifications/templates", {
-      query: { limit },
-    });
-  },
 };
+
+export interface CampaignAnalyticsSummary {
+  campaignId: string;
+  sentCount: number;
+  readCount: number;
+  failedCount: number;
+  totalCount: number;
+}
