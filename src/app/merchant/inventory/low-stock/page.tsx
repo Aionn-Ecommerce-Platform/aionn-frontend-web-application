@@ -40,7 +40,7 @@ function LowStockInner() {
         </Link>
 
         <div className="flex items-center gap-3 mb-6">
-          <div className="p-2.5 bg-orange-50 text-orange-600 rounded-md">
+          <div className="p-2.5 text-orange-600">
             <AlertTriangle size={22} />
           </div>
           <div>

@@ -170,10 +170,18 @@ function MerchantDashboardInner() {
   const allTimeRange = useMemo(() => {
     const today = new Date();
     const to = today.toISOString().slice(0, 10);
-    const from = merchantCreatedAt
-      ? `${new Date(merchantCreatedAt).getFullYear()}-01-01`
-      : "2000-01-01";
-    return { from, to };
+    if (!merchantCreatedAt) {
+      return { from: "2000-01-01", to };
+    }
+    const created = new Date(merchantCreatedAt);
+    return {
+      from: formatIso(
+        created.getFullYear(),
+        created.getMonth(),
+        created.getDate(),
+      ),
+      to,
+    };
   }, [merchantCreatedAt]);
 
   const { data: allTimeAnalytics } = useQuery({
@@ -249,6 +257,7 @@ function MerchantDashboardInner() {
   );
   const totalOrders = analytics?.totalOrders ?? 0;
   const totalRevenue = allTimeAnalytics?.totalRevenue ?? 0;
+  const allTimeTrend = allTimeAnalytics?.revenueTrend ?? [];
   const productsCount = products?.totalElements ?? 0;
   const customers = new Set((orders ?? []).map((o) => o.userId)).size;
 
@@ -298,7 +307,7 @@ function MerchantDashboardInner() {
       icon: Wallet,
       cardClass:
         "from-violet-500 via-violet-500 to-violet-300 shadow-purple-900/40",
-      spark: chartTrend.map((point) => point.revenue),
+      spark: allTimeTrend.map((point) => point.revenue),
     },
     {
       label: t("merchant.dashboard.statAvgPerDay"),
@@ -311,7 +320,7 @@ function MerchantDashboardInner() {
       fullValue: formatCurrency(avgDayRevenue),
       icon: TrendingUp,
       cardClass: "from-cyan-500 via-cyan-400 to-cyan-300 shadow-cyan-900/40",
-      spark: chartTrend.map((point) => point.revenue),
+      spark: allTimeTrend.map((point) => point.revenue),
     },
     {
       label: t("merchant.dashboard.statProducts"),
@@ -326,7 +335,7 @@ function MerchantDashboardInner() {
       icon: Users,
       cardClass:
         "from-violet-400 via-violet-400 to-purple-300 shadow-indigo-900/40",
-      spark: chartTrend.map((point) => point.orders),
+      spark: allTimeTrend.map((point) => point.orders),
     },
   ];
 

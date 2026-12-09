@@ -582,6 +582,7 @@ function CreateModal({
       isOpen
       onClose={onClose}
       title={t("merchant.warehouses.createTitle")}
+      size="xl"
     >
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
