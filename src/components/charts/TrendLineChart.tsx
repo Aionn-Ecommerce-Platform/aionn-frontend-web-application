@@ -19,6 +19,7 @@ interface Props {
   color?: string;
   height?: number;
   yFormatter?: (value: number) => string;
+  theme?: "light" | "dark";
 }
 
 export default function TrendLineChart({
@@ -28,18 +29,22 @@ export default function TrendLineChart({
   color = "#2563eb",
   height = 280,
   yFormatter,
+  theme = "light",
 }: Props) {
   const { locale } = useTranslation();
+  const dark = theme === "dark";
+  const axisColor = dark ? "#94a3b8" : "#6b7280";
+  const gridColor = dark ? "rgba(148,163,184,0.18)" : "#e5e7eb";
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 8, right: 24, left: 8, bottom: 8 }}>
-        <CartesianGrid stroke="#e5e7eb" strokeDasharray="3 3" />
-        <XAxis dataKey={xKey} stroke="#6b7280" fontSize={12} />
+      <LineChart data={data} margin={{ top: 8, right: 20, left: 0, bottom: 8 }}>
+        <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+        <XAxis dataKey={xKey} stroke={axisColor} fontSize={12} />
         <YAxis
-          stroke="#6b7280"
+          stroke={axisColor}
           fontSize={12}
           tickFormatter={yFormatter}
-          width={yFormatter ? 80 : 50}
+          width={yFormatter ? 140 : 50}
         />
         <Tooltip
           formatter={(value) => {
@@ -47,7 +52,12 @@ export default function TrendLineChart({
             if (Number.isNaN(num)) return String(value);
             return yFormatter ? yFormatter(num) : formatNumber(num, locale);
           }}
-          contentStyle={{ borderRadius: 8, borderColor: "#e5e7eb" }}
+          contentStyle={{
+            borderRadius: 8,
+            borderColor: dark ? "#4c1d95" : "#e5e7eb",
+            backgroundColor: dark ? "#1e1b3a" : "#ffffff",
+            color: dark ? "#f8fafc" : "#111827",
+          }}
         />
         <Line
           type="monotone"

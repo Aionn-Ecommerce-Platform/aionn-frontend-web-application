@@ -1,11 +1,11 @@
 import type { ElementType } from "react";
 
 const COLOR_CLASS = {
-  blue: "bg-blue-50 text-blue-600",
-  green: "bg-green-50 text-green-600",
-  purple: "bg-purple-50 text-purple-600",
-  orange: "bg-orange-50 text-orange-600",
-  red: "bg-red-50 text-red-600",
+  blue: "text-blue-600",
+  green: "text-green-600",
+  purple: "text-purple-600",
+  orange: "text-orange-600",
+  red: "text-red-600",
 } as const;
 
 interface StatCardProps {

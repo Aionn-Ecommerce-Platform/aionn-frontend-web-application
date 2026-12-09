@@ -203,6 +203,39 @@ a {
   min-height: auto;
 }
 
+/* Admin/merchant console pages should size to their content instead of
+   forcing a full viewport height inside the console panel. */
+.console-page .console-content .min-h-screen {
+  min-height: 0;
+}
+
+/* Wide admin tables: keep the horizontal scrollbar visible and easy to drag. */
+.admin-table-scroll {
+  /* Do not set scrollbar-width: Chromium switches to an auto-hiding overlay
+     scrollbar, which disappears when the pointer moves onto it. */
+}
+
+.admin-table-scroll::-webkit-scrollbar {
+  height: 14px;
+}
+
+.admin-table-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.admin-table-scroll::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.admin-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #e2e8f0;
+  background-clip: padding-box;
+}
+
 .console-page .console-content > .bg-gray-50.min-h-screen > [class*="max-w-"] {
   max-width: none;
   padding: 0;
@@ -349,6 +382,15 @@ a {
   box-shadow: 0 24px 48px -24px rgb(76 29 149 / 0.35);
 }
 
+/* Chat pages render without the extra console panel wrapper. */
+.console-page .console-content.console-chat {
+  background: transparent !important;
+  background-image: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
 .console-dark h1 {
   color: #d8b4fe;
 }
@@ -489,4 +531,85 @@ a {
 .console-dark .text-red-700,
 .console-dark .text-rose-700 {
   color: #fda4af;
+}
+
+/* ---------------------------------------------------------------------------
+   SweetAlert2 theme used by shared/ConfirmDialog. Keeps confirmations aligned
+   with Aionn's brand instead of SweetAlert2's default look.
+--------------------------------------------------------------------------- */
+.aionn-swal-popup {
+  border-radius: 1rem !important;
+  padding: 1.5rem !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: 0 24px 48px -12px rgb(15 23 42 / 0.25) !important;
+}
+
+.aionn-swal-title {
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  color: var(--foreground) !important;
+}
+
+.aionn-swal-text {
+  margin-top: 0.5rem !important;
+  font-size: 0.875rem !important;
+  line-height: 1.5 !important;
+  color: #64748b !important;
+}
+
+.aionn-swal-actions {
+  gap: 0.5rem !important;
+  margin-top: 1.5rem !important;
+}
+
+.aionn-swal-confirm,
+.aionn-swal-cancel {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  height: 2rem !important;
+  margin: 0 !important;
+  border-radius: 0.5rem !important;
+  padding: 0 1rem !important;
+  font-size: 0.875rem !important;
+  line-height: 1 !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.aionn-swal-confirm {
+  background: var(--brand-strong) !important;
+  color: #ffffff !important;
+}
+
+.aionn-swal-confirm.aionn-swal-danger {
+  background: var(--status-danger) !important;
+}
+
+.aionn-swal-confirm.aionn-swal-success {
+  background: var(--status-success, #059669) !important;
+}
+
+.aionn-swal-confirm.aionn-swal-warning {
+  background: #d97706 !important;
+}
+
+.aionn-swal-cancel {
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+}
+
+.aionn-swal-confirm.aionn-swal-admin,
+.aionn-swal-cancel.aionn-swal-admin {
+  height: 2.5rem !important;
+  min-width: 6.5rem !important;
+  border-radius: 0.75rem !important;
+}
+
+.aionn-swal-confirm:disabled,
+.aionn-swal-cancel:disabled {
+  opacity: 0.55 !important;
+  pointer-events: none !important;
 }

@@ -25,10 +25,16 @@ const PALETTE = [
 interface Props {
   data: Array<{ name: string; value: number }>;
   height?: number;
+  theme?: "light" | "dark";
 }
 
-export default function SimplePieChart({ data, height = 280 }: Props) {
+export default function SimplePieChart({
+  data,
+  height = 280,
+  theme = "light",
+}: Props) {
   const { locale } = useTranslation();
+  const dark = theme === "dark";
   return (
     <ResponsiveContainer width="100%" height={height}>
       <PieChart>
@@ -50,13 +56,18 @@ export default function SimplePieChart({ data, height = 280 }: Props) {
             if (Number.isNaN(num)) return String(value);
             return formatNumber(num, locale);
           }}
-          contentStyle={{ borderRadius: 8, borderColor: "#e5e7eb" }}
+          contentStyle={{
+            borderRadius: 8,
+            borderColor: dark ? "#4c1d95" : "#e5e7eb",
+            backgroundColor: dark ? "#1e1b3a" : "#ffffff",
+            color: dark ? "#f8fafc" : "#111827",
+          }}
         />
         <Legend
           verticalAlign="bottom"
           height={36}
           iconType="circle"
-          wrapperStyle={{ fontSize: 12 }}
+          wrapperStyle={{ fontSize: 12, color: dark ? "#cbd5e1" : "#374151" }}
         />
       </PieChart>
     </ResponsiveContainer>

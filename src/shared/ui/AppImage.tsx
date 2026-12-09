@@ -5,10 +5,9 @@ type AppImageProps = Omit<ImageProps, "width" | "height"> & {
   height?: ImageProps["height"];
 };
 
-export default function AppImage({
-  width = 256,
-  height = 256,
-  ...props
-}: AppImageProps) {
-  return <Image width={width} height={height} {...props} />;
+export default function AppImage({ width, height, ...props }: AppImageProps) {
+  if (props.fill) {
+    return <Image {...props} />;
+  }
+  return <Image width={width ?? 256} height={height ?? 256} {...props} />;
 }
