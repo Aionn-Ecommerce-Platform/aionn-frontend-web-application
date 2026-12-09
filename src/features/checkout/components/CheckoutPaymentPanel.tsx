@@ -55,7 +55,7 @@ export default function CheckoutPaymentPanel(props: Props) {
       {" "}
       <div className="bg-white rounded-2xl border border-gray-400 shadow-sm p-6">
         <h2 className="flex items-center gap-2.5 text-base font-semibold text-gray-900">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-brand/5 text-brand">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-brand">
             <CreditCard size={16} />
           </span>
           {locale === "vi" ? t("checkout.paymentMethod") : "Payment method"}
