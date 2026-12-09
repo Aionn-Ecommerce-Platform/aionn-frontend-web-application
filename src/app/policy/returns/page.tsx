@@ -69,8 +69,8 @@ export default function ReturnsPolicyPage() {
   ];
 
   return (
-    <div className="bg-gray-50/60 min-h-screen py-6 sm:py-10">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+    <div className="min-h-screen py-6 sm:py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
@@ -131,7 +131,7 @@ export default function ReturnsPolicyPage() {
             {/* Commitment 1 */}
             <div className="bg-white p-6 rounded-2xl border border-gray-400 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-xl bg-red-50 text-red-500 flex items-center justify-center mb-4">
+                <div className="w-12 h-12 rounded-xl text-red-500 flex items-center justify-center mb-4">
                   <RotateCcw size={22} className="stroke-[2.2]" />
                 </div>
                 <h3 className="text-base font-bold text-gray-900">
@@ -150,7 +150,7 @@ export default function ReturnsPolicyPage() {
             {/* Commitment 2 */}
             <div className="bg-white p-6 rounded-2xl border border-gray-400 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
+                <div className="w-12 h-12 rounded-xl text-emerald-600 flex items-center justify-center mb-4">
                   <Truck size={22} className="stroke-[2.2]" />
                 </div>
                 <h3 className="text-base font-bold text-gray-900">
@@ -169,7 +169,7 @@ export default function ReturnsPolicyPage() {
             {/* Commitment 3 */}
             <div className="bg-white p-6 rounded-2xl border border-gray-400 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-xl bg-brand/5 text-brand flex items-center justify-center mb-4">
+                <div className="w-12 h-12 rounded-xl text-brand flex items-center justify-center mb-4">
                   <Eye size={22} className="stroke-[2.2]" />
                 </div>
                 <h3 className="text-base font-bold text-gray-900">
@@ -243,7 +243,7 @@ export default function ReturnsPolicyPage() {
           {/* Eligible */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-400 shadow-xs space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 size={18} />
               </div>
               <h3 className="text-base font-bold text-gray-950">
@@ -266,7 +266,7 @@ export default function ReturnsPolicyPage() {
           {/* Non-Eligible */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-400 shadow-xs space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-red-50 text-red-500 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full text-red-500 flex items-center justify-center">
                 <XCircle size={18} />
               </div>
               <h3 className="text-base font-bold text-gray-950">
@@ -287,7 +287,7 @@ export default function ReturnsPolicyPage() {
         {/* Refund Timeline & Methods */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-400 shadow-xs space-y-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full text-purple-600 flex items-center justify-center">
               <CreditCard size={18} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-gray-950">
@@ -319,7 +319,7 @@ export default function ReturnsPolicyPage() {
         {/* FAQ Section */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-400 shadow-xs space-y-4">
           <div className="flex items-center gap-2.5 mb-2">
-            <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full text-amber-600 flex items-center justify-center">
               <HelpCircle size={18} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-gray-950">
