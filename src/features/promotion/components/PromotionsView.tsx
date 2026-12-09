@@ -411,7 +411,7 @@ export default function PromotionsPage() {
                         />
                       </div>
                     ) : (
-                      <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mb-1">
+                      <div className="w-10 h-10 rounded-full flex items-center justify-center mb-1">
                         {isFreeship ? (
                           <Zap
                             size={20}

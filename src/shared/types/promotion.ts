@@ -76,6 +76,10 @@ export interface UserVoucher {
   minOrderValue: number | null;
   voucherUsageLimit: number;
   voucherUsedCount: number;
+  /** Backend-computed: false when the voucher cannot be used right now. */
+  usable: boolean;
+  /** Machine-readable reason when {@link usable} is false. */
+  unusableReason: string | null;
 }
 
 export interface PromotionBanner {

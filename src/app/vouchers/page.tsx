@@ -177,7 +177,7 @@ function VoucherCard({
       <div
         className={`w-full sm:w-36 flex flex-col items-center justify-center p-4 text-center shrink-0 relative text-white ${stubGradient} transition-colors`}
       >
-        <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center mb-1.5 shadow-inner">
+        <div className="w-10 h-10 rounded-full backdrop-blur-xs flex items-center justify-center mb-1.5">
           <StubIcon size={20} className="text-white drop-shadow-xs" />
         </div>
         <span className="text-[10px] font-black uppercase tracking-wider text-white/90 drop-shadow-xs">
@@ -466,7 +466,7 @@ function VouchersInner() {
 
 export default function VouchersPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <VouchersInner />
     </AuthGuard>
   );

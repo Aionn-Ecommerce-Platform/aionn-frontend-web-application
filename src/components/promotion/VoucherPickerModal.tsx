@@ -46,6 +46,12 @@ export default function VoucherPickerModal({
     if (voucher.status !== "CLAIMED" && voucher.status !== "RELEASED") {
       return false;
     }
+    // Hide vouchers the backend already knows are unusable (used, expired,
+    // campaign ended, sold out) instead of letting the user select one and
+    // fail at order placement.
+    if (voucher.usable === false) {
+      return false;
+    }
     if (mode === "shipping") {
       return (
         voucher.voucherType === "FREE_SHIPPING" &&
@@ -133,7 +139,7 @@ export default function VoucherPickerModal({
                       />
                     </div>
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mb-1">
+                    <div className="w-10 h-10 rounded-full flex items-center justify-center mb-1">
                       {isFreeship ? (
                         <Zap
                           size={20}

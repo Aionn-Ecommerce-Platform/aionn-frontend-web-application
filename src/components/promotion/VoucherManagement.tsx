@@ -213,7 +213,9 @@ export default function VoucherManagement({
 
   return (
     <>
-      <div className={isConsole ? "console-dark" : "bg-gray-50 min-h-screen"}>
+      <div
+        className={isConsole ? "console-dark" : "bg-transparent min-h-screen"}
+      >
         <div
           className={
             isConsole ? "" : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
@@ -238,14 +240,22 @@ export default function VoucherManagement({
             {isConsole ? (
               <button
                 type="button"
-                onClick={() => setShowForm((value) => !value)}
+                onClick={() => {
+                  setSelectedVoucher(null);
+                  setShowForm((value) => !value);
+                }}
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-purple-900/40 transition-all hover:from-purple-500 hover:to-fuchsia-500"
               >
                 <Plus size={16} />
                 {t("promotions.mgmtCreateBtn")}
               </button>
             ) : (
-              <Button onClick={() => setShowForm((value) => !value)}>
+              <Button
+                onClick={() => {
+                  setSelectedVoucher(null);
+                  setShowForm((value) => !value);
+                }}
+              >
                 <Plus size={16} className="mr-1" />{" "}
                 {t("promotions.mgmtCreateBtn")}
               </Button>
@@ -259,7 +269,7 @@ export default function VoucherManagement({
                 return (
                   <div
                     key={stat.label}
-                    className="flex items-center gap-3 rounded-2xl border border-gray-600 bg-white/[0.04] p-3.5"
+                    className="flex items-center gap-3 rounded-2xl border border-gray-500 bg-white/[0.04] p-3.5"
                   >
                     <Icon
                       size={24}
@@ -364,7 +374,7 @@ export default function VoucherManagement({
                 icon={Ticket}
                 title={t("promotions.mgmtEmptyTitle")}
                 description={t("promotions.mgmtEmptyDesc")}
-                className="rounded-2xl border border-gray-600 bg-white/[0.03]"
+                className="rounded-2xl border border-gray-500 bg-white/[0.03]"
               />
             ) : (
               <EmptyState
@@ -382,11 +392,11 @@ export default function VoucherManagement({
               className="rounded-2xl border border-gray-600 bg-white/[0.03]"
             />
           ) : isConsole ? (
-            <div className="overflow-hidden rounded-2xl border border-gray-600 bg-white/[0.04]">
+            <div className="overflow-hidden rounded-2xl border border-gray-500 bg-slate-800/70">
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-slate-600/60 bg-white/[0.03]">
+                    <tr className="border-b border-slate-500/60 bg-white/[0.03]">
                       {[
                         "mgmtColCode",
                         "mgmtColStatus",
@@ -410,7 +420,7 @@ export default function VoucherManagement({
                       return (
                         <tr
                           key={v.voucherCode}
-                          className="border-b border-slate-600/60 transition-colors last:border-0 hover:bg-white/[0.04]"
+                          className="border-b border-slate-500/60 transition-colors last:border-0 hover:bg-white/[0.04]"
                         >
                           <td className="whitespace-nowrap px-4 py-3 text-center">
                             <p className="font-mono text-[13px] font-semibold text-white">
@@ -466,7 +476,10 @@ export default function VoucherManagement({
                                 type="button"
                                 title={t("merchant.vouchers.viewDetail")}
                                 aria-label={t("merchant.vouchers.viewDetail")}
-                                onClick={() => setSelectedVoucher(v)}
+                                onClick={() => {
+                                  setShowForm(false);
+                                  setSelectedVoucher(v);
+                                }}
                                 className="rounded-lg p-1.5 text-sky-300 transition-colors hover:text-sky-200"
                               >
                                 <Eye size={15} />
@@ -512,7 +525,7 @@ export default function VoucherManagement({
                     <div
                       className={`w-28 flex flex-col items-center justify-center text-white px-2 text-center select-none shrink-0 relative ${leftBgColor}`}
                     >
-                      <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mb-1">
+                      <div className="w-10 h-10 rounded-full flex items-center justify-center mb-1">
                         <Ticket size={20} className="text-white" />
                       </div>
                       <span className="max-w-full break-words px-1 text-center text-xs font-black uppercase leading-tight tracking-wide drop-shadow">
@@ -863,8 +876,8 @@ export default function VoucherManagement({
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-gray-300 pt-4">
-              {setActive && (
+            {setActive && (
+              <div className="flex flex-wrap justify-end gap-2 border-t border-gray-300 pt-4">
                 <Button
                   variant={
                     selectedVoucher.active === false ? "success" : "warning"
@@ -886,14 +899,8 @@ export default function VoucherManagement({
                     ? t("merchant.vouchers.activate")
                     : t("merchant.vouchers.deactivate")}
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => setSelectedVoucher(null)}
-              >
-                {t("common.close")}
-              </Button>
-            </div>
+              </div>
+            )}
           </div>
         )}
       </Modal>

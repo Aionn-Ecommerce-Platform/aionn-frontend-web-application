@@ -121,4 +121,7 @@ export interface OrderReturn {
   receivedAt: string | null;
   recipientName?: string | null;
   recipientPhone?: string | null;
+  refundStatus?: "NOT_REQUIRED" | "PENDING" | "REFUNDED" | "FAILED";
+  refundAttempts?: number;
+  refundFailureReason?: string | null;
 }
