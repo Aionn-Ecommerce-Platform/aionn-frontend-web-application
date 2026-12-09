@@ -110,7 +110,7 @@ function ForgotPasswordInner() {
             {isResetMode ? (
               completed ? (
                 <div className="text-center py-4">
-                  <div className="w-16 h-16 bg-green-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4">
                     <CheckCircle size={28} className="text-green-600" />
                   </div>
                   <p className="text-sm text-gray-600 leading-relaxed">
@@ -177,7 +177,7 @@ function ForgotPasswordInner() {
               </form>
             ) : (
               <div className="text-center py-4">
-                <div className="w-16 h-16 bg-green-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <CheckCircle size={28} className="text-green-600" />
                 </div>
                 <p className="text-sm text-gray-600 leading-relaxed">

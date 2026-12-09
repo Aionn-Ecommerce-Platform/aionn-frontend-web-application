@@ -5,11 +5,14 @@ import {
   Loader2,
   Copy,
   Pause,
+  Play,
   Pencil,
   Trash2,
+  Check,
   CheckCircle2,
   AlertTriangle,
   Eye,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Modal } from "@/shared/ui";
@@ -38,37 +41,114 @@ const statusConfig: Record<
   },
 };
 
-const COMMON_PERMISSIONS = [
-  "READ_PROFILE",
-  "READ_ORDERS",
-  "READ_CART",
-  "WRITE_CART",
-  "PLACE_ORDERS",
-  "READ_PAYMENTS",
+/**
+ * User-facing permission list. Values are the legacy names the backend
+ * understands; labels never expose internal scope names.
+ */
+const PERMISSION_OPTIONS: {
+  key: string;
+  labelKey: string;
+  descriptionKey: string;
+}[] = [
+  {
+    key: "scope:basic",
+    labelKey: "agentIdentities.permissionLabels.BASIC",
+    descriptionKey: "agentIdentities.permissionDescriptions.BASIC",
+  },
+  {
+    key: "READ_CART",
+    labelKey: "agentIdentities.permissionLabels.READ_CART",
+    descriptionKey: "agentIdentities.permissionDescriptions.READ_CART",
+  },
+  {
+    key: "WRITE_CART",
+    labelKey: "agentIdentities.permissionLabels.WRITE_CART",
+    descriptionKey: "agentIdentities.permissionDescriptions.WRITE_CART",
+  },
+  {
+    key: "PLACE_ORDERS",
+    labelKey: "agentIdentities.permissionLabels.PLACE_ORDERS",
+    descriptionKey: "agentIdentities.permissionDescriptions.PLACE_ORDERS",
+  },
+  {
+    key: "READ_ORDERS",
+    labelKey: "agentIdentities.permissionLabels.READ_ORDERS",
+    descriptionKey: "agentIdentities.permissionDescriptions.READ_ORDERS",
+  },
+  {
+    key: "READ_PROFILE",
+    labelKey: "agentIdentities.permissionLabels.READ_PROFILE",
+    descriptionKey: "agentIdentities.permissionDescriptions.READ_PROFILE",
+  },
+  {
+    key: "scope:full",
+    labelKey: "agentIdentities.permissionLabels.FULL",
+    descriptionKey: "agentIdentities.permissionDescriptions.FULL",
+  },
 ];
+
+const PERMISSION_ALIASES: Record<string, string> = {
+  "ucp.cart.read": "READ_CART",
+  "ucp.checkout.read": "READ_CART",
+  "ucp.cart.write": "WRITE_CART",
+  "ucp.checkout.write": "WRITE_CART",
+  "ucp.checkout.complete": "PLACE_ORDERS",
+  "ucp.order.read": "READ_ORDERS",
+  "ucp.identity.link": "READ_PROFILE",
+  "ucp.full": "scope:full",
+  "*": "scope:full",
+};
+
+const PERMISSION_KEYS = new Set(PERMISSION_OPTIONS.map((option) => option.key));
+
+function normalizePermissionList(permissions: string[]): string[] {
+  const result = new Set<string>();
+  for (const permission of permissions) {
+    const key = PERMISSION_ALIASES[permission] ?? permission;
+    if (PERMISSION_KEYS.has(key)) result.add(key);
+  }
+  return [...result];
+}
+
+function permissionLabel(
+  permission: string,
+  t: (key: string) => string,
+): string {
+  const canonical = PERMISSION_ALIASES[permission] ?? permission;
+  const option = PERMISSION_OPTIONS.find((item) => item.key === canonical);
+  return option
+    ? t(option.labelKey)
+    : t("agentIdentities.permissionLabels.OTHER");
+}
 
 const AGENT_AUDIT_LABELS: Record<string, string> = {
   AGENT_SUSPENDED: "agentIdentities.auditEvents.suspended",
+  AGENT_ACTIVATED: "agentIdentities.auditEvents.resumed",
 };
 
 export function AgentRow({
   agent,
   onEditPermissions,
   onSuspend,
+  onResume,
   onRevoke,
   onDetail,
   suspendPending,
+  resumePending,
 }: {
   agent: AgentIdentityResponse;
   onEditPermissions: () => void;
   onSuspend: () => void;
+  onResume: () => void;
   onRevoke: () => void;
   onDetail: () => void;
   suspendPending: boolean;
+  resumePending: boolean;
 }) {
   const { t, locale } = useTranslation();
   const cfg = statusConfig[agent.status];
   const isLive = agent.status === "ACTIVE";
+  const canEdit = agent.status !== "REVOKED";
 
   return (
     <tr className="border-b border-gray-200 transition-colors last:border-0 hover:bg-gray-50/70">
@@ -105,32 +185,48 @@ export function AgentRow({
           >
             <Eye size={16} />
           </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onEditPermissions}
+              title={t("agentIdentities.editPermissions")}
+              aria-label={t("agentIdentities.editPermissions")}
+              className="rounded-lg p-2 text-brand transition-colors cursor-pointer hover:text-brand-strong"
+            >
+              <Pencil size={16} />
+            </button>
+          )}
           {isLive && (
-            <>
-              <button
-                type="button"
-                onClick={onEditPermissions}
-                title={t("agentIdentities.editPermissions")}
-                aria-label={t("agentIdentities.editPermissions")}
-                className="rounded-lg p-2 text-brand transition-colors cursor-pointer hover:text-brand-strong"
-              >
-                <Pencil size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={onSuspend}
-                disabled={suspendPending}
-                title={t("agentIdentities.suspend")}
-                aria-label={t("agentIdentities.suspend")}
-                className="rounded-lg p-2 text-amber-600 transition-colors cursor-pointer hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {suspendPending ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Pause size={16} />
-                )}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={onSuspend}
+              disabled={suspendPending}
+              title={t("agentIdentities.suspend")}
+              aria-label={t("agentIdentities.suspend")}
+              className="rounded-lg p-2 text-amber-600 transition-colors cursor-pointer hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {suspendPending ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Pause size={16} />
+              )}
+            </button>
+          )}
+          {agent.status === "SUSPENDED" && (
+            <button
+              type="button"
+              onClick={onResume}
+              disabled={resumePending}
+              title={t("agentIdentities.resume")}
+              aria-label={t("agentIdentities.resume")}
+              className="rounded-lg p-2 text-emerald-600 transition-colors cursor-pointer hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {resumePending ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Play size={16} />
+              )}
+            </button>
           )}
           {agent.status !== "REVOKED" && (
             <button
@@ -169,21 +265,20 @@ export function AgentDetailModal({
       isOpen
       onClose={onClose}
       title={t("agentIdentities.detailTitle", { name: agent.name })}
-      size="md"
+      size="full"
     >
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${cfg.badgeClass}`}
-          >
-            {t(cfg.labelKey)}
-          </span>
-          <span className="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-[11px] text-gray-500">
-            {agent.agentId}
-          </span>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+      <div className="flex min-h-[70vh] flex-col gap-6">
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div>
+            <p className="text-xs font-medium text-gray-500">
+              {t("agentIdentities.tableStatus")}
+            </p>
+            <span
+              className={`mt-1.5 inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${cfg.badgeClass}`}
+            >
+              {t(cfg.labelKey)}
+            </span>
+          </div>
           <div>
             <p className="text-xs font-medium text-gray-500">
               {t("agentIdentities.tableCreated")}
@@ -195,7 +290,7 @@ export function AgentDetailModal({
           {agent.suspendedAt && (
             <div>
               <p className="text-xs font-medium text-gray-500">
-                {t("agentIdentities.suspend")}
+                {t("agentIdentities.suspendedAtLabel")}
               </p>
               <p className="mt-1 text-sm font-medium text-gray-900">
                 {formatDateTime(agent.suspendedAt, locale)}
@@ -213,9 +308,10 @@ export function AgentDetailModal({
               {agent.permissions.map((p) => (
                 <span
                   key={p}
-                  className="rounded-md border border-gray-300 bg-gray-50 px-2 py-0.5 font-mono text-[11px] font-medium text-gray-700"
+                  title={p}
+                  className="rounded-md border border-gray-300 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700"
                 >
-                  {p}
+                  {permissionLabel(p, t)}
                 </span>
               ))}
             </div>
@@ -226,7 +322,7 @@ export function AgentDetailModal({
           )}
         </div>
 
-        <div>
+        <div className="flex min-h-0 flex-1 flex-col">
           <p className="text-xs font-medium text-gray-500">
             {t("agentIdentities.audit")}
           </p>
@@ -239,7 +335,7 @@ export function AgentDetailModal({
               {t("agentIdentities.noActivity")}
             </p>
           ) : (
-            <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
+            <div className="mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {logs.map((log) => {
                 const labelKey = AGENT_AUDIT_LABELS[log.action];
                 return (
@@ -403,8 +499,9 @@ export function PermissionsModal({
   onSuccess: () => void;
 }) {
   const { t } = useTranslation();
-  const [permissions, setPermissions] = useState<string[]>(agent.permissions);
-  const [customInput, setCustomInput] = useState("");
+  const [permissions, setPermissions] = useState<string[]>(() =>
+    normalizePermissionList(agent.permissions),
+  );
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -422,88 +519,90 @@ export function PermissionsModal({
     );
   }
 
-  function addCustom() {
-    const p = customInput.trim();
-    if (!p) return;
-    if (!permissions.includes(p)) {
-      setPermissions((prev) => [...prev, p]);
-    }
-    setCustomInput("");
-  }
+  const selectedOptions = PERMISSION_OPTIONS.filter((option) =>
+    permissions.includes(option.key),
+  );
 
   return (
     <Modal
       isOpen
       onClose={onClose}
-      title={t("agentIdentities.permissionsTitle", { name: agent.name })}
+      title={t("agentIdentities.permissionsTitle")}
+      size="full"
     >
-      <div className="space-y-4">
-        <p className="text-xs text-gray-500">
-          {t("agentIdentities.permissionsHelp")}
-        </p>
-
+      <div className="flex min-h-[60vh] flex-col gap-4">
         <div>
           <p className="text-xs font-medium text-gray-700 mb-2">
-            {t("agentIdentities.commonPermissions")}
+            {t("agentIdentities.permissionListLabel")}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {COMMON_PERMISSIONS.map((p) => {
-              const active = permissions.includes(p);
+          {selectedOptions.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {selectedOptions.map((option) => (
+                <span
+                  key={option.key}
+                  className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700"
+                >
+                  {t(option.labelKey)}
+                  <button
+                    type="button"
+                    onClick={() => toggle(option.key)}
+                    aria-label={t("agentIdentities.removePermission", {
+                      name: t(option.labelKey),
+                    })}
+                    className="cursor-pointer rounded-full p-0.5 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="grid auto-rows-fr gap-2 sm:grid-cols-2">
+            {PERMISSION_OPTIONS.map((option) => {
+              const active = permissions.includes(option.key);
               return (
                 <button
-                  key={p}
-                  onClick={() => toggle(p)}
-                  className={`px-3 py-1.5 rounded-md border text-xs font-mono transition-colors ${
+                  key={option.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggle(option.key)}
+                  className={`flex h-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
                     active
-                      ? "bg-brand/5 border-brand/20 text-brand-strong"
-                      : "bg-white border-gray-400 text-gray-500 hover:border-gray-400"
+                      ? "cursor-pointer border-brand/40 bg-brand/5"
+                      : "cursor-pointer border-gray-200 bg-white hover:border-gray-300"
                   }`}
                 >
-                  {p}
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                      active
+                        ? "border-brand bg-brand text-white"
+                        : "border-gray-300 bg-white"
+                    }`}
+                  >
+                    {active && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="text-sm font-semibold text-gray-900">
+                      {t(option.labelKey)}
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-gray-500">
+                      {t(option.descriptionKey)}
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-medium text-gray-700 mb-1">
-            {t("agentIdentities.addCustomPermission")}
+          <p
+            className={`mt-2 text-xs font-medium ${
+              selectedOptions.length === 0 ? "text-red-600" : "text-gray-500"
+            }`}
+          >
+            {t("agentIdentities.permissionRequired")}
           </p>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={customInput}
-              onChange={(e) => setCustomInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addCustom()}
-              placeholder="MY_CUSTOM_SCOPE"
-              className="flex-1 px-3 py-2 border border-gray-400 rounded-lg text-xs font-mono focus:border-brand focus:outline-none"
-            />
-            <Button variant="outline" size="sm" onClick={addCustom}>
-              {t("common.add")}
-            </Button>
-          </div>
         </div>
 
-        {permissions.length > 0 && (
-          <div className="bg-gray-50 rounded-lg p-3">
-            <p className="text-xs text-gray-500 mb-2">
-              {t("agentIdentities.appliedCount", { count: permissions.length })}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {permissions.map((p) => (
-                <span
-                  key={p}
-                  className="text-[11px] px-2 py-0.5 rounded-md bg-brand/5 text-brand-strong font-mono"
-                >
-                  {p}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2">
+        <div className="mt-auto flex justify-end gap-2">
           <Button
             variant="outline"
             onClick={onClose}
@@ -514,6 +613,7 @@ export function PermissionsModal({
           <Button
             onClick={() => mutation.mutate()}
             loading={mutation.isPending}
+            disabled={permissions.length === 0}
           >
             {t("common.save")}
           </Button>

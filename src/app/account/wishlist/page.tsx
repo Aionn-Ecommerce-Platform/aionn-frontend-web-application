@@ -118,7 +118,7 @@ function WishlistInner() {
 
 export default function WishlistPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <WishlistInner />
     </AuthGuard>
   );

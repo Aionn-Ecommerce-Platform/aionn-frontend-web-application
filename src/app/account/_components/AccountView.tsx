@@ -28,6 +28,7 @@ function AccountInner() {
     role.replace(/^ROLE_/, ""),
   );
   const isMerchant = roleCodes.includes("MERCHANT");
+  const isBuyer = roleCodes.includes("BUYER");
 
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -349,7 +350,7 @@ function AccountInner() {
               </div>
             </div>
 
-            {!isMerchant && (
+            {isBuyer && !isMerchant && (
               <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-gray-400 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-7">
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center text-brand">
@@ -372,9 +373,11 @@ function AccountInner() {
               </div>
             )}
 
-            <div className="mt-6">
-              <AddressBook />
-            </div>
+            {isBuyer && (
+              <div className="mt-6">
+                <AddressBook />
+              </div>
+            )}
           </div>
         </div>
       </div>

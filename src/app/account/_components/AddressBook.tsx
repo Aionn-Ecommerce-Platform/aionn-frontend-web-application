@@ -5,7 +5,6 @@ import { MapPin, Plus, Edit2, Trash2, Star, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
   Button,
-  Badge,
   Modal,
   Input,
   ConfirmDialog,
@@ -217,111 +216,118 @@ export default function AddressBook() {
   return (
     <section id="addresses">
       <div className="flex items-center justify-between mb-6">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
-                {t("addresses.title")}
-              </h1>
-              <Button
-                size="sm"
-                onClick={openCreate}
-                className="bg-brand hover:bg-brand-strong text-white font-semibold rounded-xl shadow-xs"
-              >
-                <Plus size={16} className="mr-1" />
-                {t("addresses.addAddress")}
-              </Button>
-            </div>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
+          {t("addresses.title")}
+        </h1>
+        <Button
+          size="sm"
+          onClick={openCreate}
+          className="bg-brand hover:bg-brand-strong text-white font-semibold rounded-xl shadow-xs"
+        >
+          <Plus size={16} className="mr-1" />
+          {t("addresses.addAddress")}
+        </Button>
+      </div>
 
-            <div className="bg-white rounded-2xl border border-gray-400 shadow-xs overflow-hidden">
-              {addresses.loading ? (
-                <div className="py-16 flex justify-center">
-                  <Loader2 className="animate-spin text-brand" size={32} />
-                </div>
-              ) : hasAddresses ? (
-                <div className="divide-y divide-gray-300">
-                  {[...(addresses.data || [])]
-                    .sort((a, b) => (a.isDefault ? -1 : b.isDefault ? 1 : 0))
-                    .map((addr) => (
-                      <div
-                        key={addr.addressId}
-                        className="p-6 hover:bg-gray-100/80 transition-colors"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-start gap-3 min-w-0">
-                            <MapPin
-                              size={18}
-                              className="text-brand mt-0.5 flex-shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-sm font-semibold text-gray-900">
-                                  {addr.contactName}
-                                </span>
-                                <span className="text-sm text-gray-500">
-                                  • {addr.phone}
-                                </span>
-                                <Badge variant="info">
-                                  {ADDRESS_TYPES.find(
-                                    (tItem) => tItem.value === addr.type,
-                                  )?.label ?? addr.type}
-                                </Badge>
-                              </div>
-                              <p className="text-sm text-gray-600 mt-1">
-                                {getLocalizedAddress(addr, locale)}
-                              </p>
-                              {addr.isDefault && (
-                                <div className="mt-2">
-                                  <Badge variant="danger">
-                                    {t("addresses.defaultBadge")}
-                                  </Badge>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 flex-shrink-0">
-                            {!addr.isDefault && (
-                              <button
-                                onClick={() => handleSetDefault(addr.addressId)}
-                                className="p-2 text-gray-400 hover:text-brand transition-colors cursor-pointer"
-                                title={t("addresses.setDefault")}
-                              >
-                                <Star size={16} />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => openEdit(addr)}
-                              className="p-2 text-gray-400 hover:text-brand transition-colors cursor-pointer"
-                              title={t("common.edit")}
-                            >
-                              <Edit2 size={16} />
-                            </button>
-                            <button
-                              onClick={() => setDeleteId(addr.addressId)}
-                              className="p-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-                              title={t("common.delete")}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
+      <div className="bg-white rounded-2xl border border-gray-400 shadow-xs overflow-hidden">
+        {addresses.loading ? (
+          <div className="py-16 flex justify-center">
+            <Loader2 className="animate-spin text-brand" size={32} />
+          </div>
+        ) : hasAddresses ? (
+          <div className="divide-y divide-gray-300">
+            {[...(addresses.data || [])]
+              .sort((a, b) => (a.isDefault ? -1 : b.isDefault ? 1 : 0))
+              .map((addr) => (
+                <div
+                  key={addr.addressId}
+                  className="p-6 hover:bg-gray-100/80 transition-colors"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <MapPin
+                        size={18}
+                        className="text-brand mt-0.5 flex-shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-gray-900">
+                            {addr.contactName}
+                          </span>
+                          <span className="text-sm text-gray-500">
+                            • {addr.phone}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                              addr.type === "HOME"
+                                ? "border-sky-300 bg-sky-50 text-sky-700"
+                                : addr.type === "OFFICE"
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                                  : "border-gray-300 bg-gray-50 text-gray-700"
+                            }`}
+                          >
+                            {ADDRESS_TYPES.find(
+                              (tItem) => tItem.value === addr.type,
+                            )?.label ?? addr.type}
+                          </span>
                         </div>
+                        <p className="text-sm text-gray-600 mt-1">
+                          {getLocalizedAddress(addr, locale)}
+                        </p>
+                        {addr.isDefault && (
+                          <div className="mt-2">
+                            <span className="inline-flex items-center rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                              {t("addresses.defaultBadge")}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    ))}
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {!addr.isDefault && (
+                        <button
+                          onClick={() => handleSetDefault(addr.addressId)}
+                          className="p-2 text-gray-400 hover:text-brand transition-colors cursor-pointer"
+                          title={t("addresses.setDefault")}
+                        >
+                          <Star size={16} />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => openEdit(addr)}
+                        className="p-2 text-gray-400 hover:text-brand transition-colors cursor-pointer"
+                        title={t("common.edit")}
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        onClick={() => setDeleteId(addr.addressId)}
+                        className="p-2 text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+                        title={t("common.delete")}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              ) : (
-                <div className="p-8">
-                  <EmptyState
-                    icon={MapPin}
-                    title={t("addresses.emptyTitle")}
-                    description={
-                      t("addresses.emptyDesc") ||
-                      t("addresses.emptyDescription")
-                    }
-                    action={
-                      <Button onClick={openCreate}>
-                        {t("addresses.addAddress")}
-                      </Button>
-                    }
-                  />
-                </div>
-              )}
+              ))}
+          </div>
+        ) : (
+          <div className="p-8">
+            <EmptyState
+              icon={MapPin}
+              title={t("addresses.emptyTitle")}
+              description={
+                t("addresses.emptyDesc") || t("addresses.emptyDescription")
+              }
+              action={
+                <Button onClick={openCreate}>
+                  {t("addresses.addAddress")}
+                </Button>
+              }
+            />
+          </div>
+        )}
       </div>
 
       <Modal

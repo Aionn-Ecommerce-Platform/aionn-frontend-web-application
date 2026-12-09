@@ -78,13 +78,13 @@ function SettingsInner() {
         <div className="space-y-6">
           {/* Card: Notifications */}
           <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-6 sm:p-7">
-            <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5 border-b border-gray-100 pb-3.5">
-              <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand flex items-center justify-center shrink-0">
+            <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5 border-b border-gray-300 pb-3.5">
+              <div className="w-8 h-8 rounded-lg text-brand flex items-center justify-center shrink-0">
                 <Bell size={16} />
               </div>
               {t("settings.notifications")}
             </h3>
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-gray-300">
               <div className="py-3.5 first:pt-0 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-semibold text-gray-900">

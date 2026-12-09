@@ -21,7 +21,9 @@ function AgentIdentitiesInner() {
   const [createdAgent, setCreatedAgent] =
     useState<AgentIdentityResponse | null>(null);
   const [editing, setEditing] = useState<AgentIdentityResponse | null>(null);
-  const [detailFor, setDetailFor] = useState<AgentIdentityResponse | null>(null);
+  const [detailFor, setDetailFor] = useState<AgentIdentityResponse | null>(
+    null,
+  );
   const [revoking, setRevoking] = useState<AgentIdentityResponse | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -36,6 +38,15 @@ function AgentIdentitiesInner() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agent-identities"] });
       toast.success(t("agentIdentities.suspendSuccess"));
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: (agentId: string) => agentIdentityService.resume(agentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["agent-identities"] });
+      toast.success(t("agentIdentities.resumeSuccess"));
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -118,11 +129,16 @@ function AgentIdentitiesInner() {
                       agent={a}
                       onEditPermissions={() => setEditing(a)}
                       onSuspend={() => suspendMutation.mutate(a.agentId)}
+                      onResume={() => resumeMutation.mutate(a.agentId)}
                       onRevoke={() => setRevoking(a)}
                       onDetail={() => setDetailFor(a)}
                       suspendPending={
                         suspendMutation.isPending &&
                         suspendMutation.variables === a.agentId
+                      }
+                      resumePending={
+                        resumeMutation.isPending &&
+                        resumeMutation.variables === a.agentId
                       }
                     />
                   ))}
@@ -220,7 +236,7 @@ import {
 
 export default function AccountAgentIdentitiesPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <AgentIdentitiesInner />
     </AuthGuard>
   );

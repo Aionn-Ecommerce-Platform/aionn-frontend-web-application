@@ -18,7 +18,12 @@ export default function LoginForm({
 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams?.get("redirect") || "/";
+  const requestedRedirect = searchParams?.get("redirect") || "/";
+  // Only allow same-origin paths; never turn the login link into an open redirect.
+  const redirectTo =
+    requestedRedirect.startsWith("/") && !requestedRedirect.startsWith("//")
+      ? requestedRedirect
+      : "/";
 
   const [identity, setIdentity] = useState("");
   const [password, setPassword] = useState("");
