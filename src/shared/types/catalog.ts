@@ -99,6 +99,7 @@ export interface Category {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  translations?: Record<string, string> | null;
 }
 
 export interface CategoryTreeNode {
@@ -106,7 +107,7 @@ export interface CategoryTreeNode {
   children: CategoryTreeNode[];
 }
 
-export type MerchantStatus = "ACTIVE" | "SUSPENDED" | "CLOSED";
+export type MerchantStatus = "PENDING" | "ACTIVE" | "SUSPENDED" | "CLOSED";
 
 export interface Merchant {
   merchantId: string;
@@ -116,8 +117,12 @@ export interface Merchant {
   description: string | null;
   provinceCode: string | null;
   provinceName: string | null;
+  businessType?: string | null;
+  taxCode?: string | null;
+  pickupAddress?: string | null;
+  contactPhone?: string | null;
+  sellerTermsAcceptedAt?: string | null;
   status: MerchantStatus;
-  commissionRate?: number;
   stripeAccountId?: string | null;
   stripeChargesEnabled?: boolean;
   stripePayoutsEnabled?: boolean;
@@ -159,6 +164,7 @@ export interface AttributeTemplate {
   templateId: string;
   categoryId: string;
   attributes: Record<string, boolean>;
+  translations?: Record<string, Record<string, string>> | null;
   createdAt: string;
   updatedAt: string;
 }

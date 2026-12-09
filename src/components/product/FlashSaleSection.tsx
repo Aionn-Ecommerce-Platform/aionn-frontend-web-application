@@ -113,7 +113,13 @@ export default function FlashSaleSection() {
   const remaining = new Date(campaign.endDate).getTime() - now;
 
   return (
-    <section className="mt-6 py-12 bg-gradient-to-br from-purple-900 via-indigo-950 to-purple-950 border-y border-purple-800/40 relative overflow-hidden shadow-xl">
+    <section
+      className="mt-6 pt-24 pb-12 sm:pt-32 bg-gradient-to-br from-purple-900 via-indigo-950 to-purple-950 border-y border-purple-800/40 relative overflow-hidden shadow-xl"
+      style={{
+        borderTopLeftRadius: "50% clamp(2.5rem, 7vw, 7rem)",
+        borderTopRightRadius: "50% clamp(2.5rem, 7vw, 7rem)",
+      }}
+    >
       {/* Ambient background glowing orbs */}
       <div className="absolute -top-24 -left-24 w-96 h-96 bg-purple-600/30 rounded-full blur-3xl pointer-events-none animate-pulse" />
       <div className="absolute top-1/2 -right-28 w-96 h-96 bg-fuchsia-600/25 rounded-full blur-3xl pointer-events-none" />
