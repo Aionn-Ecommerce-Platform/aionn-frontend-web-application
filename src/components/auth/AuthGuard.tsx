@@ -3,60 +3,56 @@
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth.store";
-import { useTranslation } from "@/hooks";
+import AccessDenied from "@/components/auth/AccessDenied";
 import PageLoading from "@/shared/ui/PageLoading";
 
 interface AuthGuardProps {
   children: ReactNode;
   requiredRoles?: string[];
+  deniedRoles?: string[];
   fallback?: ReactNode;
 }
 
 export default function AuthGuard({
   children,
   requiredRoles,
+  deniedRoles,
   fallback,
 }: AuthGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated, isInitializing, user } = useAuthStore();
-  const { t } = useTranslation();
 
   useEffect(() => {
     if (isInitializing) return;
     if (!isAuthenticated) {
-      const redirect = encodeURIComponent(pathname || "/");
+      // Keep the full URL, including query string, so payment returns and
+      // other deep links survive the login round-trip.
+      const search =
+        typeof window === "undefined" ? "" : window.location.search;
+      const redirect = encodeURIComponent(`${pathname || "/"}${search}`);
       router.replace(`/auth/login?redirect=${redirect}`);
-      return;
     }
-    if (requiredRoles && requiredRoles.length > 0) {
-      const userRoles = user?.roles ?? [];
-      const ok = requiredRoles.some(
-        (r) => userRoles.includes(r) || userRoles.includes(`ROLE_${r}`),
-      );
-      if (!ok) {
-        router.replace("/");
-      }
-    }
-  }, [isInitializing, isAuthenticated, requiredRoles, user, router, pathname]);
+  }, [isInitializing, isAuthenticated, router, pathname]);
 
   if (isInitializing || !isAuthenticated) {
     return fallback ?? <PageLoading />;
   }
 
+  const userRoles = user?.roles ?? [];
+  const isDenied = deniedRoles?.some(
+    (r) => userRoles.includes(r) || userRoles.includes(`ROLE_${r}`),
+  );
+  if (isDenied) {
+    return fallback ?? <AccessDenied />;
+  }
+
   if (requiredRoles && requiredRoles.length > 0) {
-    const userRoles = user?.roles ?? [];
     const ok = requiredRoles.some(
       (r) => userRoles.includes(r) || userRoles.includes(`ROLE_${r}`),
     );
     if (!ok) {
-      return (
-        fallback ?? (
-          <div className="min-h-[40vh] flex items-center justify-center text-sm text-gray-500">
-            {t("common.accessDenied")}
-          </div>
-        )
-      );
+      return fallback ?? <AccessDenied />;
     }
   }
 

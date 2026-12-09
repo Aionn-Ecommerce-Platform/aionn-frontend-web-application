@@ -20,6 +20,7 @@ import ProductCard from "@/components/product/ProductCard";
 import { useCartStore } from "@/stores/cart.store";
 import { productPath } from "@/shared/lib/product-url";
 import { useAuthStore } from "@/stores/auth.store";
+import { hasRole } from "@/shared/lib/role-utils";
 import { useTranslation } from "@/hooks";
 import { formatCurrency } from "@/shared/lib/utils";
 import {
@@ -34,7 +35,9 @@ export default function CartPage() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.userId);
+  const userRoles = useAuthStore((s) => s.user?.roles ?? []);
   const isAuthInitializing = useAuthStore((s) => s.isInitializing);
+  const canPurchase = hasRole(userRoles, "BUYER");
   const items = useCartStore((s) => s.items);
   const syncing = useCartStore((s) => s.syncing);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
@@ -416,7 +419,7 @@ export default function CartPage() {
             <div className="border-t border-gray-950 bg-white shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
               <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-brand">
                     <ShoppingBag size={20} />
                   </div>
                   <p className="truncate text-sm font-semibold text-gray-700">
@@ -441,7 +444,11 @@ export default function CartPage() {
                       {formatCurrency(selectedSubtotal, cartCurrency, locale)}
                     </p>
                   </div>
-                  {selectedItems.length > 0 && !isAuthInitializing ? (
+                  {!canPurchase ? (
+                    <span className="max-w-[280px] text-right text-xs font-semibold text-amber-700">
+                      {t("cart.staffCannotPurchase")}
+                    </span>
+                  ) : selectedItems.length > 0 && !isAuthInitializing ? (
                     <Link
                       href={checkoutHref}
                       className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-purple-600/30 transition-all hover:from-fuchsia-500 hover:via-purple-500 hover:to-indigo-500 active:scale-[0.99]"

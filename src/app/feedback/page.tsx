@@ -119,7 +119,7 @@ export default function FeedbackPage() {
             <div className="p-6 sm:p-8">
             {submitted ? (
               <div className="py-12 px-6 rounded-xl bg-gray-50/70 border border-gray-400 text-center space-y-4">
-                <div className="w-16 h-16 bg-brand/10 text-brand rounded-2xl flex items-center justify-center mx-auto shadow-xs">
+                <div className="w-16 h-16 text-brand rounded-2xl flex items-center justify-center mx-auto">
                   <CheckCircle size={36} />
                 </div>
                 <h3 className="text-2xl font-bold text-gray-950">

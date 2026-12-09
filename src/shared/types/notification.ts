@@ -16,6 +16,7 @@ export interface NotificationItem {
   subject: string | null;
   content: string | null;
   campaignId: string | null;
+  conversationId?: string | null;
   status: string;
   retryCount: number;
   lastFailureReason: string | null;

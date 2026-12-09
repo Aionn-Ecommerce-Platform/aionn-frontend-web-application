@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useState, useEffect } from "react";
+import { use, useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { PackageX, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -18,6 +18,7 @@ import {
   reviewService,
   merchantService,
   stockAlertService,
+  attributeTemplateService,
 } from "@/lib/services";
 import { useCartStore } from "@/stores/cart.store";
 import { useAuthStore } from "@/stores/auth.store";
@@ -26,6 +27,7 @@ import { formatCurrency, formatDate } from "@/shared/lib/utils";
 import { getProductCoverImage } from "@/shared/lib/media";
 import { logger } from "@/shared/lib/logger";
 import { getErrorMessage } from "@/shared/lib/errors";
+import { hasRole } from "@/shared/lib/role-utils";
 import type { Address } from "@/types";
 import { getLocalizedAddress } from "@/shared/lib/address-utils";
 import { productIdFromParam, productPath } from "@/shared/lib/product-url";
@@ -48,6 +50,11 @@ export default function ProductDetailPage({
   const { t, locale } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.userId);
+  const userRoles = useAuthStore((s) => s.user?.roles);
+  const staffBlocked = Boolean(
+    userRoles &&
+      (hasRole(userRoles, "CS_ADMIN") || hasRole(userRoles, "SYSTEM_ADMIN")),
+  );
   const addItem = useCartStore((s) => s.addItem);
 
   const {
@@ -58,6 +65,33 @@ export default function ProductDetailPage({
     queryKey: [...qk.product(id), "active-flash-sale"],
     queryFn: () => productService.getWithActiveFlashSale(id),
   });
+
+  const { data: attributeTemplates } = useQuery({
+    queryKey: ["product-attribute-templates", product?.categoryIds?.join(",")],
+    queryFn: async () => {
+      const categoryIds = product?.categoryIds ?? [];
+      return Promise.all(
+        categoryIds.map((categoryId) =>
+          attributeTemplateService.getByCategory(categoryId).catch(() => null),
+        ),
+      );
+    },
+    enabled: Boolean(product?.categoryIds?.length),
+  });
+  const attributeLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const template of attributeTemplates ?? []) {
+      if (!template) continue;
+      for (const [key, translations] of Object.entries(
+        template.translations ?? {},
+      )) {
+        const label =
+          translations?.[locale] ?? translations?.vi ?? translations?.en;
+        if (label) labels[key] = label;
+      }
+    }
+    return labels;
+  }, [attributeTemplates, locale]);
 
   useEffect(() => {
     if (!product) return;
@@ -452,6 +486,10 @@ export default function ProductDetailPage({
     : null;
 
   const handleAddToCart = async (): Promise<boolean> => {
+    if (staffBlocked) {
+      toast.error(t("productDetail.staffCannotPurchase"));
+      return false;
+    }
     if (!isAuthenticated) {
       router.push(
         `/auth/login?redirect=${encodeURIComponent(
@@ -468,7 +506,8 @@ export default function ProductDetailPage({
     try {
       const mappedAttributes: Record<string, string> = {};
       Object.entries(currentVariant.attributeValues).forEach(([k, v]) => {
-        mappedAttributes[formatVariantKey(k, locale)] = formatVariantValue(v);
+        mappedAttributes[formatVariantKey(k, locale, attributeLabels)] =
+          formatVariantValue(v);
       });
 
       await addItem({
@@ -494,6 +533,10 @@ export default function ProductDetailPage({
   };
 
   const handleBuyNow = async () => {
+    if (staffBlocked) {
+      toast.error(t("productDetail.staffCannotPurchase"));
+      return;
+    }
     if (!isAuthenticated) {
       router.push(
         `/auth/login?redirect=${encodeURIComponent(
@@ -568,6 +611,8 @@ export default function ProductDetailPage({
           adding={adding}
           handleAddToCart={handleAddToCart}
           handleBuyNow={handleBuyNow}
+          purchaseBlocked={staffBlocked}
+          attributeLabels={attributeLabels}
           onNotifyRestock={handleStockAlert}
           restockSubscribed={stockAlert?.subscribed ?? false}
           restockLoading={stockAlertMutation.isPending}

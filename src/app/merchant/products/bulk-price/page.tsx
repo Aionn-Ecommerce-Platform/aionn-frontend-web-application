@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { TrendingUp, Plus, X, AlertTriangle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Check, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Button } from "@/shared/ui";
+import { Button, Modal, Select } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { useTranslation } from "@/hooks";
-import { productService } from "@/lib/services";
+import { merchantService, productService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
+import { formatCurrency } from "@/shared/lib/utils";
+import type { ProductVariant } from "@/types";
 
 const CHANGE_TYPES = [
   {
@@ -41,53 +43,93 @@ const CHANGE_TYPES = [
 
 function MerchantBulkPriceInner() {
   const { t } = useTranslation();
-  const [skuInput, setSkuInput] = useState("");
-  const [skuIds, setSkuIds] = useState<string[]>([]);
+  const queryClient = useQueryClient();
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [selectedSkuIds, setSelectedSkuIds] = useState<string[]>([]);
   const [changeType, setChangeType] =
     useState<(typeof CHANGE_TYPES)[number]["key"]>("SET");
   const [value, setValue] = useState("");
   const [currency, setCurrency] = useState("VND");
   const [confirming, setConfirming] = useState(false);
 
+  const { data: merchant } = useQuery({
+    queryKey: ["merchant", "me"],
+    queryFn: () => merchantService.getMine(),
+    staleTime: 60_000,
+  });
+
+  const { data: products = [], isLoading: productsLoading } = useQuery({
+    queryKey: ["merchant-products", "bulk-price"],
+    queryFn: () => productService.listAllMine(),
+    enabled: !!merchant?.merchantId,
+  });
+
+  const selectedProduct = products.find(
+    (product) => product.productId === selectedProductId,
+  );
+  const variants = selectedProduct?.variants ?? [];
+  const allVariantsSelected =
+    variants.length > 0 &&
+    variants.every((variant) => selectedSkuIds.includes(variant.skuId));
+
+  const attributeLabels: Record<string, string> = {
+    color: t("merchant.productEdit.attrColor"),
+    size: t("merchant.productEdit.attrSize"),
+    storage: t("merchant.productEdit.attrStorage"),
+    material: t("merchant.productEdit.attrMaterial"),
+  };
+
+  function variantLabel(variant: ProductVariant) {
+    return Object.entries(variant.attributeValues)
+      .map(([key, item]) => {
+        const label =
+          attributeLabels[key] ??
+          key
+            .replace(/[_-]+/g, " ")
+            .replace(/\b\w/g, (char) => char.toUpperCase());
+        return `${label}: ${item}`;
+      })
+      .join(" · ");
+  }
+
   const mutation = useMutation({
     mutationFn: () =>
       productService.bulkPriceUpdate({
-        skuIds,
+        skuIds: selectedSkuIds,
         changeType,
         value: Number(value),
         currency,
       }),
     onSuccess: () => {
       toast.success(
-        t("merchant.bulkPrice.applySuccess", { count: skuIds.length }),
+        t("merchant.bulkPrice.applySuccess", {
+          count: selectedSkuIds.length,
+        }),
       );
-      setSkuIds([]);
-      setSkuInput("");
+      void queryClient.invalidateQueries({ queryKey: ["merchant-products"] });
+      setSelectedSkuIds([]);
       setValue("");
       setConfirming(false);
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
-  function addSkus() {
-    const parts = skuInput
-      .split(/[\s,;\n]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (parts.length === 0) {
-      toast.error(t("merchant.bulkPrice.errorNoSku"));
-      return;
-    }
-    setSkuIds((prev) => Array.from(new Set([...prev, ...parts])));
-    setSkuInput("");
+  function toggleSku(skuId: string) {
+    setSelectedSkuIds((prev) =>
+      prev.includes(skuId)
+        ? prev.filter((item) => item !== skuId)
+        : [...prev, skuId],
+    );
   }
 
-  function removeSku(sku: string) {
-    setSkuIds((prev) => prev.filter((s) => s !== sku));
+  function toggleAllSkus() {
+    setSelectedSkuIds(
+      allVariantsSelected ? [] : variants.map((variant) => variant.skuId),
+    );
   }
 
   function submit() {
-    if (skuIds.length === 0) {
+    if (selectedSkuIds.length === 0) {
       toast.error(t("merchant.bulkPrice.errorEmpty"));
       return;
     }
@@ -105,56 +147,118 @@ function MerchantBulkPriceInner() {
       <div>
         <Link
           href="/merchant/products"
-          className="text-sm text-gray-500 hover:text-gray-900 mb-4 inline-block"
+          className="group mb-6 inline-flex items-center gap-2 text-sm font-bold text-gray-600 transition-colors hover:text-gray-950"
         >
+          <ArrowLeft
+            size={16}
+            className="text-gray-500 transition-transform group-hover:-translate-x-0.5 group-hover:text-gray-950"
+          />
           {t("merchant.bulkPrice.backToList")}
         </Link>
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-1 flex items-center gap-2">
+        <h1 className="mb-6 flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-950 sm:text-3xl">
           <TrendingUp size={24} className="text-brand" />
           {t("merchant.bulkPrice.title")}
         </h1>
-        <p className="text-gray-500 text-sm mb-6">
-          {t("merchant.bulkPrice.subtitle")}
-        </p>
 
-        <div className="max-w-3xl bg-white rounded-2xl border border-gray-400 shadow-xs p-5 mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            {t("merchant.bulkPrice.skuListLabel")}
-          </label>
-          <textarea
-            value={skuInput}
-            onChange={(e) => setSkuInput(e.target.value)}
-            rows={3}
-            placeholder={t("merchant.bulkPrice.skuPlaceholder")}
-            className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm font-mono focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+        <div className="max-w-3xl bg-white rounded-2xl border border-gray-400 shadow-xs p-5 mb-4 space-y-4">
+          <Select
+            label={t("merchant.bulkPrice.selectProductLabel")}
+            value={selectedProductId}
+            onChange={(productId) => {
+              setSelectedProductId(productId);
+              setSelectedSkuIds([]);
+            }}
+            options={products.map((product) => ({
+              value: product.productId,
+              label: product.name,
+            }))}
+            placeholder={
+              productsLoading
+                ? t("common.loading")
+                : t("merchant.bulkPrice.selectProductPlaceholder")
+            }
+            disabled={productsLoading || products.length === 0}
           />
-          <div className="flex justify-between items-center mt-2">
-            <p className="text-xs text-gray-400">
-              {t("merchant.bulkPrice.skuCount", { count: skuIds.length })}
-            </p>
-            <Button size="sm" variant="outline" onClick={addSkus}>
-              <Plus size={14} className="mr-1" />
-              {t("merchant.bulkPrice.addToList")}
-            </Button>
-          </div>
 
-          {skuIds.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {skuIds.map((s) => (
-                <span
-                  key={s}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-brand/10 text-brand-strong text-xs font-mono"
-                >
-                  {s}
+          {!productsLoading && products.length === 0 && (
+            <p className="text-sm text-gray-500">
+              {t("merchant.bulkPrice.noProducts")}
+            </p>
+          )}
+
+          {selectedProductId && (
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-medium text-gray-700">
+                  {t("merchant.bulkPrice.selectSkusLabel")}
+                </p>
+                {variants.length > 0 && (
                   <button
-                    onClick={() => removeSku(s)}
-                    className="hover:text-brand-strong"
+                    type="button"
+                    onClick={toggleAllSkus}
+                    className="cursor-pointer text-xs font-semibold text-brand hover:text-brand-strong"
                   >
-                    <X size={12} />
+                    {allVariantsSelected
+                      ? t("merchant.bulkPrice.clearSkuSelection")
+                      : t("merchant.bulkPrice.selectAllSkus")}
                   </button>
-                </span>
-              ))}
+                )}
+              </div>
+
+              {variants.length === 0 ? (
+                <p className="text-sm text-gray-500">
+                  {t("merchant.bulkPrice.noVariants")}
+                </p>
+              ) : (
+                <div className="max-h-80 divide-y divide-gray-200 overflow-y-auto rounded-xl border border-gray-300">
+                  {variants.map((variant) => {
+                    const checked = selectedSkuIds.includes(variant.skuId);
+                    return (
+                      <label
+                        key={variant.skuId}
+                        className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors ${
+                          checked ? "bg-brand/5" : "hover:bg-gray-50"
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked
+                              ? "border-brand bg-brand text-white"
+                              : "border-gray-400 bg-white"
+                          }`}
+                        >
+                          {checked && <Check size={11} strokeWidth={3} />}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSku(variant.skuId)}
+                          className="sr-only"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-gray-900">
+                            {variantLabel(variant) ||
+                              t("merchant.bulkPrice.noVariantAttributes")}
+                          </span>
+                          <span className="block truncate font-mono text-xs text-gray-400">
+                            {variant.skuId}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-bold text-gray-950">
+                          {formatCurrency(variant.price, variant.currency)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="mt-2 text-xs text-gray-500">
+                {t("merchant.bulkPrice.skuCount", {
+                  count: selectedSkuIds.length,
+                })}
+              </p>
             </div>
           )}
         </div>
@@ -213,52 +317,47 @@ function MerchantBulkPriceInner() {
         </div>
 
         <div className="max-w-3xl flex justify-end">
-          <Button onClick={submit} disabled={skuIds.length === 0 || !value}>
+          <Button
+            onClick={submit}
+            disabled={selectedSkuIds.length === 0 || !value}
+          >
             {t("merchant.bulkPrice.previewApply")}
           </Button>
         </div>
 
         {confirming && (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-md max-w-md w-full p-6">
-              <div className="flex items-start gap-3 mb-4">
-                <AlertTriangle
-                  className="text-amber-500 flex-shrink-0 mt-0.5"
-                  size={20}
-                />
-                <div>
-                  <h3 className="text-base font-semibold text-gray-900">
-                    {t("merchant.bulkPrice.confirmTitle")}
-                  </h3>
-                  <p className="text-sm text-gray-500 mt-1">
-                    {t("merchant.bulkPrice.confirmBody", {
-                      label: t(cfg.labelKey),
-                      value: value,
-                      unit: changeType.includes("PERCENT")
-                        ? "%"
-                        : ` ${currency}`,
-                      count: skuIds.length,
-                    })}
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setConfirming(false)}
-                  disabled={mutation.isPending}
-                >
-                  {t("merchant.bulkPrice.cancel")}
-                </Button>
-                <Button
-                  onClick={() => mutation.mutate()}
-                  loading={mutation.isPending}
-                >
-                  {t("merchant.bulkPrice.apply")}
-                </Button>
-              </div>
+          <Modal
+            isOpen={confirming}
+            onClose={() => {
+              if (!mutation.isPending) setConfirming(false);
+            }}
+            title={t("merchant.bulkPrice.confirmTitle")}
+            size="sm"
+          >
+            <p className="text-sm text-gray-600">
+              {t("merchant.bulkPrice.confirmBody", {
+                label: t(cfg.labelKey),
+                value: value,
+                unit: changeType.includes("PERCENT") ? "%" : ` ${currency}`,
+                count: selectedSkuIds.length,
+              })}
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setConfirming(false)}
+                disabled={mutation.isPending}
+              >
+                {t("merchant.bulkPrice.cancel")}
+              </Button>
+              <Button
+                onClick={() => mutation.mutate()}
+                loading={mutation.isPending}
+              >
+                {t("merchant.bulkPrice.apply")}
+              </Button>
             </div>
-          </div>
+          </Modal>
         )}
       </div>
     </div>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Truck } from "lucide-react";
+import { Loader2, ShieldAlert, Truck } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, EmptyState } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
@@ -23,6 +23,7 @@ import { qk } from "@/lib/query-keys";
 import { getPaymentFailureMessage } from "@/lib/payment-i18n";
 import { useCartStore } from "@/stores/cart.store";
 import { useAuthStore } from "@/stores/auth.store";
+import { hasRole } from "@/shared/lib/role-utils";
 import { getErrorMessage } from "@/shared/lib/errors";
 import {
   calculateCheckoutPricing,
@@ -69,7 +70,10 @@ function CheckoutInner() {
     [shopVoucherCodesState],
   );
   const setShopVoucher = useCartStore((s) => s.setShopVoucher);
+  const clearShopVoucher = useCartStore((s) => s.clearShopVoucher);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userRoles = useAuthStore((s) => s.user?.roles ?? []);
+  const canPurchase = hasRole(userRoles, "BUYER");
   const selectedSkuParam = searchParams.get("items") ?? "";
   const [selectedSkuIds] = useState<string[]>(() =>
     getStoredCheckoutSelection(selectedSkuParam),
@@ -148,11 +152,52 @@ function CheckoutInner() {
       queryFn: () => paymentPreferenceService.get(),
     });
 
-  const { data: userVouchers = [], isLoading: loadingVouchers } = useQuery({
+  const {
+    data: userVouchers = [],
+    isLoading: loadingVouchers,
+    isSuccess: vouchersLoaded,
+  } = useQuery({
     queryKey: qk.myVouchers(),
     queryFn: () => voucherService.listMine(),
     enabled: isAuthenticated,
   });
+
+  // Stored cart vouchers may have been used, expired, or belong to an ended
+  // campaign since the user last visited. Drop them before they reach checkout.
+  useEffect(() => {
+    if (!isAuthenticated || !vouchersLoaded) return;
+    const byCode = new Map(
+      userVouchers.map((voucher) => [voucher.voucherCode, voucher]),
+    );
+    const stillUsable = (code: string) => {
+      const voucher = byCode.get(code);
+      return (
+        !!voucher &&
+        voucher.usable !== false &&
+        (voucher.status === "CLAIMED" || voucher.status === "RELEASED")
+      );
+    };
+    if (platformVoucherCode && !stillUsable(platformVoucherCode)) {
+      clearVoucher("platform");
+    }
+    if (shippingVoucherCode && !stillUsable(shippingVoucherCode)) {
+      clearVoucher("shipping");
+    }
+    for (const [merchantId, code] of Object.entries(shopVoucherCodes)) {
+      if (code && !stillUsable(code)) {
+        clearShopVoucher(merchantId);
+      }
+    }
+  }, [
+    isAuthenticated,
+    vouchersLoaded,
+    userVouchers,
+    platformVoucherCode,
+    shippingVoucherCode,
+    shopVoucherCodes,
+    clearVoucher,
+    clearShopVoucher,
+  ]);
 
   const createStripeSetupMutation = useMutation({
     mutationFn: () => paymentMethodService.createStripeSetupIntent(),
@@ -582,7 +627,7 @@ function CheckoutInner() {
         return { order, payment: null };
       }
 
-      const total = order.totalAmount + (order.shippingFee ?? 0);
+      const total = order.totalAmount;
       const payment = await paymentService.initiate({
         orderId: order.orderId,
         paymentMethodId: method?.methodId ?? null,
@@ -646,6 +691,23 @@ function CheckoutInner() {
           icon={Truck}
           title={t("cart.emptyCart")}
           description={t("cart.emptyCartDesc")}
+          action={
+            <Link href="/products">
+              <Button>{t("cart.continueShopping")}</Button>
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (!canPurchase) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <EmptyState
+          icon={ShieldAlert}
+          title={t("checkout.buyerOnlyTitle")}
+          description={t("checkout.buyerOnlyDescription")}
           action={
             <Link href="/products">
               <Button>{t("cart.continueShopping")}</Button>

@@ -24,7 +24,8 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+    value:
+      'camera=(self "https://app.shuftipro.com"), microphone=(self "https://app.shuftipro.com"), geolocation=(), interest-cohort=()',
   },
   {
     key: "Strict-Transport-Security",
@@ -43,7 +44,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
 
       `script-src ${scriptPolicy}`,
-      "frame-src 'self' https://accounts.google.com https://www.facebook.com https://web.facebook.com https://js.stripe.com https://hooks.stripe.com https://www.google.com",
+      "frame-src 'self' https://accounts.google.com https://www.facebook.com https://web.facebook.com https://js.stripe.com https://hooks.stripe.com https://www.google.com https://app.shuftipro.com https://*.shuftipro.com",
       `connect-src 'self' ${API_ORIGIN} ${WS_ORIGIN} ${WSS_ORIGIN} https://api.cloudinary.com https://res.cloudinary.com https://accounts.google.com https://graph.facebook.com https://api.stripe.com https://nominatim.openstreetmap.org`,
       "media-src 'self' https:",
       "worker-src 'self' blob:",

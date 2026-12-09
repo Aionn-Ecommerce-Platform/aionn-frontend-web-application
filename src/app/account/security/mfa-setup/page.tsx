@@ -88,7 +88,7 @@ function MfaSetupWizardInner() {
   }
 
   return (
-    <div className="bg-gray-50 min-h-screen">
+    <div className="min-h-screen">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
         <button
           onClick={() => router.back()}
@@ -100,7 +100,7 @@ function MfaSetupWizardInner() {
 
         <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-8">
           <div className="flex items-center justify-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-brand/5 rounded-full">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full">
               <Smartphone className="text-brand" size={28} />
             </div>
           </div>

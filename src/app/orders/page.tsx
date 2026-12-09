@@ -15,11 +15,13 @@ import { OrderCardActions, isActiveReturnStatus } from "@/features/order";
 import {
   orderService,
   orderReturnService,
+  paymentService,
   productService,
   reviewService,
 } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
 import { getOrderStatus } from "@/lib/domain/status/order";
+import { getRefundState } from "@/lib/domain/status/refund";
 import { formatVariantLabel } from "@/shared/lib/product-utils";
 import { productPath } from "@/shared/lib/product-url";
 import { formatCurrency, formatDate } from "@/shared/lib/utils";
@@ -102,6 +104,25 @@ function OrdersInner() {
     enabled: !isReturnsTab,
   });
   const orders = useMemo(() => orderPage?.content ?? [], [orderPage]);
+
+  // Cancelled orders may still be waiting for a gateway refund. Only those
+  // orders need their payment loaded, so the list stays cheap.
+  const refundableOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          (order.status === "CANCELLED" || order.status === "REJECTED") &&
+          Boolean(order.paymentId),
+      ),
+    [orders],
+  );
+
+  const refundPaymentQueries = useQueries({
+    queries: refundableOrders.map((order) => ({
+      queryKey: ["order-payment", order.paymentId],
+      queryFn: () => paymentService.get(order.paymentId!),
+    })),
+  });
 
   const totalPages = Math.max(1, orderPage?.totalPages ?? 1);
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -205,6 +226,20 @@ function OrdersInner() {
     }
   });
 
+  const refundStateByOrderId = new Map<
+    string,
+    ReturnType<typeof getRefundState>
+  >();
+  refundableOrders.forEach((order, index) => {
+    const state = getRefundState(
+      order,
+      refundPaymentQueries[index]?.data ?? null,
+    );
+    if (state.kind !== "none") {
+      refundStateByOrderId.set(order.orderId, state);
+    }
+  });
+
   const handleReviewSubmitted = () => {
     queryClient.invalidateQueries({ queryKey: qk.myReviews });
   };
@@ -270,6 +305,7 @@ function OrdersInner() {
               <AnimatePresence mode="popLayout">
                 {orders.map((order) => {
                   const cfg = getOrderStatus(order.status);
+                  const refundState = refundStateByOrderId.get(order.orderId);
                   return (
                     <motion.div
                       key={order.orderId}
@@ -307,6 +343,22 @@ function OrdersInner() {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {refundState?.kind === "pending" && (
+                            <Badge
+                              variant="warning"
+                              className="!rounded-full !px-3 !py-1 !text-xs"
+                            >
+                              {t("orders.refundPendingShort")}
+                            </Badge>
+                          )}
+                          {refundState?.kind === "partial" && (
+                            <Badge
+                              variant="warning"
+                              className="!rounded-full !px-3 !py-1 !text-xs"
+                            >
+                              {t("orders.refundPartial")}
+                            </Badge>
+                          )}
                           <Badge
                             variant={cfg?.variant ?? "default"}
                             className="!rounded-full !px-3 !py-1 !text-sm"
@@ -455,7 +507,7 @@ function OrdersInner() {
 
 export default function OrdersPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <Suspense
         fallback={
           <MemberPageLayout>

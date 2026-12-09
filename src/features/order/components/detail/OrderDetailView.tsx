@@ -22,6 +22,7 @@ import {
   Copy,
   Check,
   Star,
+  RotateCcw,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Badge, EmptyState, ConfirmDialog } from "@/shared/ui";
@@ -41,10 +42,12 @@ import {
 } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
 import { getOrderStatus } from "@/lib/domain/status/order";
+import { getRefundState } from "@/lib/domain/status/refund";
 import { formatVariantLabel } from "@/shared/lib/product-utils";
 import {
   addressContainsProvince,
   getLocalizedAddress,
+  removeTones,
   resolveProvinceName,
 } from "@/shared/lib/address-utils";
 import { productPath } from "@/shared/lib/product-url";
@@ -161,8 +164,7 @@ function OrderDetailInner({ id }: { id: string }) {
     queryFn: () => paymentMethodService.get(order!.paymentMethodId!),
     enabled:
       !!order?.paymentMethodId &&
-      order.paymentMethodId !== "VNPAY" &&
-      order.paymentMethodId !== "COD",
+      !["VNPAY", "COD"].includes(order.paymentMethodId.toUpperCase()),
   });
 
   const skuLookup = new Map<
@@ -235,6 +237,8 @@ function OrderDetailInner({ id }: { id: string }) {
     enabled: !!order?.paymentId,
   });
 
+  const refundState = getRefundState(order, payment);
+
   const { subtotal, discount } = useMemo(() => {
     if (!order) return { subtotal: 0, discount: 0 };
     const itemsSubtotal = (order.items ?? []).reduce(
@@ -256,10 +260,26 @@ function OrderDetailInner({ id }: { id: string }) {
 
     let addressLine = order?.recipientAddressLine?.trim() || null;
 
-    if (locale === "en" && orderAddress) {
-      // The stored snapshot is always Vietnamese. Render the address book
-      // entry in English so the detail page matches the rest of the UI.
-      addressLine = getLocalizedAddress(orderAddress, locale);
+    if (locale === "en") {
+      if (orderAddress) {
+        // The stored snapshot is always Vietnamese. Render the address book
+        // entry in English so the detail page matches the rest of the UI.
+        addressLine = getLocalizedAddress(orderAddress, locale);
+      } else if (addressLine) {
+        // No address-book row (for example an order created through UCP). The
+        // street name itself is data, but we can still transliterate it so the
+        // English UI does not mix Vietnamese diacritics with an English province.
+        const transliterated = removeTones(addressLine);
+        const prov = resolveProvinceName(
+          order?.recipientProvinceCode,
+          provinces,
+          locale,
+        );
+        addressLine =
+          prov && !addressContainsProvince(transliterated, prov)
+            ? `${transliterated}, ${prov}`
+            : transliterated;
+      }
     } else if (addressLine) {
       const prov = resolveProvinceName(
         order?.recipientProvinceCode,
@@ -358,8 +378,8 @@ function OrderDetailInner({ id }: { id: string }) {
     order.status === "COMPLETED" && !returnsLoading && !activeReturn;
 
   const paymentMethodLabel = (() => {
-    const pm = order.paymentMethodId;
-    const gw = payment?.gateway;
+    const pm = order.paymentMethodId?.toUpperCase();
+    const gw = payment?.gateway?.toUpperCase();
     if (pm === "VNPAY" || gw === "VNPAY") return "VNPAY";
     if (pm === "COD" || gw === "COD") return t("checkout.cod");
     if (pm === "STRIPE" || gw === "STRIPE") return t("orders.stripeCard");
@@ -368,7 +388,7 @@ function OrderDetailInner({ id }: { id: string }) {
         paymentMethod.last4Digits ? ` •••• ${paymentMethod.last4Digits}` : ""
       }`;
     }
-    if (payment?.gateway) return payment.gateway.toUpperCase();
+    if (gw) return gw;
     return pm ?? t("orders.noPaymentMethod");
   })();
 
@@ -467,6 +487,50 @@ function OrderDetailInner({ id }: { id: string }) {
           </Badge>
         )}
       </div>
+
+      {refundState.kind !== "none" && (
+        <div
+          className={`mb-6 flex items-start gap-3 rounded-2xl border p-4 ${
+            refundState.kind === "refunded"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-amber-200 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <RotateCcw size={20} className="mt-0.5 shrink-0" />
+          <div className="text-sm">
+            <p className="font-bold">
+              {refundState.kind === "refunded"
+                ? t("orders.refunded")
+                : refundState.kind === "partial"
+                  ? t("orders.refundPartial")
+                  : t("orders.refundPending")}
+            </p>
+            <p className="mt-1">
+              {refundState.kind === "refunded"
+                ? t("orders.refundedDesc", {
+                    amount: formatCurrency(refundState.amount, order.currency),
+                  })
+                : refundState.kind === "partial"
+                  ? t("orders.refundPartialDesc", {
+                      refunded: formatCurrency(
+                        refundState.refunded,
+                        order.currency,
+                      ),
+                      remaining: formatCurrency(
+                        refundState.remaining,
+                        order.currency,
+                      ),
+                    })
+                  : t("orders.refundPendingDesc", {
+                      amount: formatCurrency(
+                        refundState.amount,
+                        order.currency,
+                      ),
+                    })}
+            </p>
+          </div>
+        </div>
+      )}
 
       {order.status !== "CANCELLED" && order.status !== "REJECTED" && (
         <div className="bg-white rounded-2xl border border-gray-400 p-6 mb-6 shadow-xs">
@@ -853,7 +917,7 @@ export default function OrderDetailPage({
 }) {
   const { id } = use(params);
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <Suspense
         fallback={
           <MemberPageLayout>

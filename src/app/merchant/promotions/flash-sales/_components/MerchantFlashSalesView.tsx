@@ -13,7 +13,8 @@ import {
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Modal, Pagination } from "@/shared/ui";
+import { Pagination } from "@/shared/ui";
+import { confirmWithSwal } from "@/shared/lib/swal";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { campaignService, productService } from "@/lib/services";
 import {
@@ -63,9 +64,6 @@ function MerchantFlashSalesInner() {
   const [page, setPage] = useState(1);
   const [now] = useState(() => Date.now());
   const [registering, setRegistering] = useState(false);
-  const [cancelling, setCancelling] = useState<FlashSaleRegistration | null>(
-    null,
-  );
   const deferredSearch = useDeferredValue(search);
 
   const { data, isLoading } = useQuery({
@@ -171,10 +169,21 @@ function MerchantFlashSalesInner() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["merchant-flash-sales"] });
       toast.success(t("merchant.flashSales.toast.cancelled"));
-      setCancelling(null);
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
+
+  async function handleCancel(item: FlashSaleRegistration) {
+    const confirmed = await confirmWithSwal({
+      title: t("merchant.flashSales.cancelModal.title"),
+      text: `${t("merchant.flashSales.cancelModal.confirm")} (${item.skuId} · ${item.campaignId})`,
+      confirmButtonText: t("merchant.flashSales.cancelModal.confirmButton"),
+      cancelButtonText: t("merchant.flashSales.cancelModal.back"),
+      variant: "danger",
+    });
+    if (!confirmed) return;
+    cancelMutation.mutate(item.registrationId);
+  }
 
   return (
     <ConsolePanel>
@@ -336,7 +345,7 @@ function MerchantFlashSalesInner() {
                           {r.status === "PENDING" ? (
                             <button
                               type="button"
-                              onClick={() => setCancelling(r)}
+                              onClick={() => void handleCancel(r)}
                               className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-300 transition-colors hover:text-rose-200"
                             >
                               <X size={14} />
@@ -373,48 +382,6 @@ function MerchantFlashSalesInner() {
           }}
         />
       )}
-
-      <Modal
-        isOpen={cancelling !== null}
-        onClose={() => setCancelling(null)}
-        title={t("merchant.flashSales.cancelModal.title")}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            {t("merchant.flashSales.cancelModal.confirm")}
-          </p>
-          {cancelling && (
-            <div className="bg-gray-50 rounded-lg p-3 text-xs space-y-1">
-              <p>
-                <span className="text-gray-500">SKU:</span>{" "}
-                <span className="font-mono">{cancelling.skuId}</span>
-              </p>
-              <p>
-                <span className="text-gray-500">Campaign:</span>{" "}
-                <span className="font-mono">{cancelling.campaignId}</span>
-              </p>
-            </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setCancelling(null)}
-              disabled={cancelMutation.isPending}
-            >
-              {t("merchant.flashSales.cancelModal.back")}
-            </Button>
-            <Button
-              onClick={() =>
-                cancelling && cancelMutation.mutate(cancelling.registrationId)
-              }
-              loading={cancelMutation.isPending}
-              className="bg-red-600 hover:bg-red-700"
-            >
-              {t("merchant.flashSales.cancelModal.confirmButton")}
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </ConsolePanel>
   );
 }

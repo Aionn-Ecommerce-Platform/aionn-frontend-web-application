@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Link as LinkIcon, Unlink, Loader2, Check } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link as LinkIcon, Link2Off, Loader2, Check } from "lucide-react";
 import toast from "react-hot-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, ConfirmDialog, Modal, Badge } from "@/shared/ui";
+import { Button, ConfirmDialog, Modal } from "@/shared/ui";
 import { authService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useSocialAuth, useTranslation } from "@/hooks";
@@ -63,12 +63,16 @@ export default function SocialAccountsPanel() {
   const [loading, setLoading] = useState<string | null>(null);
   const [unlinkProvider, setUnlinkProvider] = useState<string | null>(null);
   const [linkProvider, setLinkProvider] = useState<string | null>(null);
-  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const [googleButtonContainer, setGoogleButtonContainer] =
+    useState<HTMLDivElement | null>(null);
+  const googleButtonRef = useCallback((node: HTMLDivElement | null) => {
+    setGoogleButtonContainer(node);
+  }, []);
 
   useEffect(() => {
-    if (!linkProvider || !googleReady || !googleBtnRef.current) return;
+    if (!linkProvider || !googleReady || !googleButtonContainer) return;
     mountGoogleButton(
-      googleBtnRef.current,
+      googleButtonContainer,
       async (idToken) => {
         setLoading(linkProvider);
         try {
@@ -85,9 +89,17 @@ export default function SocialAccountsPanel() {
           setLoading(null);
         }
       },
-      { text: "continue_with", width: 280, locale },
+      { text: "signin_with", width: 280, locale },
     );
-  }, [linkProvider, googleReady, mountGoogleButton, qc, t, locale]);
+  }, [
+    linkProvider,
+    googleReady,
+    googleButtonContainer,
+    mountGoogleButton,
+    qc,
+    t,
+    locale,
+  ]);
 
   async function handleUnlink(provider: string) {
     setLoading(provider);
@@ -107,9 +119,9 @@ export default function SocialAccountsPanel() {
 
   return (
     <>
-      <div className="bg-white rounded-2xl border border-gray-200/90 shadow-[0_4px_20px_rgba(0,0,0,0.04)] p-6 sm:p-7">
-        <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5 border-b border-gray-100 pb-3.5">
-          <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand flex items-center justify-center shrink-0">
+      <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-6 sm:p-7">
+        <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5">
+          <div className="w-8 h-8 rounded-lg text-brand flex items-center justify-center shrink-0">
             <LinkIcon size={16} />
           </div>
           {t("settings.socialTitle")}
@@ -143,19 +155,19 @@ export default function SocialAccountsPanel() {
               return (
                 <div
                   key={provider.id}
-                  className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-gray-100 hover:border-gray-200 transition-colors"
+                  className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-gray-300 hover:border-gray-400 transition-colors"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Icon size={20} />
-                    <div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold text-gray-900">
                         {provider.name}
                       </p>
                       {isLinked && (
-                        <Badge variant="success" className="mt-1 gap-1">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                           <Check size={12} />
                           {t("settings.socialLinked")}
-                        </Badge>
+                        </span>
                       )}
                     </div>
                   </div>
@@ -167,7 +179,7 @@ export default function SocialAccountsPanel() {
                       loading={isLoading}
                       className="text-gray-500 hover:text-red-600 rounded-xl"
                     >
-                      <Unlink size={14} className="mr-1" />
+                      <Link2Off size={14} className="mr-1" />
                       {t("settings.socialUnlink")}
                     </Button>
                   ) : (
@@ -210,11 +222,11 @@ export default function SocialAccountsPanel() {
         size="sm"
       >
         <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            {t("settings.socialLinkPrompt")}
+          <p className="text-center text-xs text-gray-500">
+            {t("settings.socialLinkNote")}
           </p>
           <div
-            ref={googleBtnRef}
+            ref={googleButtonRef}
             className="flex min-h-[44px] justify-center"
           />
           {!googleReady && (
@@ -222,14 +234,6 @@ export default function SocialAccountsPanel() {
               {t("settings.socialLinkLoading")}
             </p>
           )}
-          <Button
-            variant="outline"
-            onClick={() => setLinkProvider(null)}
-            className="w-full rounded-xl"
-            disabled={loading !== null}
-          >
-            {t("common.cancel")}
-          </Button>
         </div>
       </Modal>
     </>

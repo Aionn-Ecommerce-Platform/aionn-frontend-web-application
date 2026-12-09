@@ -2,10 +2,10 @@ import api from "@/shared/api";
 import type { Brand } from "@/types";
 
 export const brandService = {
-  list(page = 0, size = 50) {
+  list(page = 0, size = 50, params: { search?: string; status?: string } = {}) {
     return api.page<Brand>("/catalog/brands", {
       anonymous: true,
-      query: { page, size },
+      query: { page, size, search: params.search, status: params.status },
     });
   },
   get(brandId: string) {

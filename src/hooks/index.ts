@@ -1,5 +1,6 @@
 export { useDebounce } from "./useDebounce";
 export { useTranslation } from "./useTranslation";
+export { useReportDateRange } from "./useReportDateRange";
 export { useSocialAuth } from "./useSocialAuth";
 export { useChatSocket } from "./useChatSocket";
 export { useMerchantProvinceMap } from "./useMerchantProvinceMap";

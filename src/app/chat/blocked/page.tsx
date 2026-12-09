@@ -52,7 +52,7 @@ function ChatBlockedInner() {
               className="p-6 flex items-center justify-between hover:bg-gray-50"
             >
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-gray-200 rounded-full flex items-center justify-center">
+                <div className="w-12 h-12 rounded-full flex items-center justify-center">
                   <UserX size={20} className="text-gray-600" />
                 </div>
                 <div>
@@ -112,7 +112,7 @@ function ChatBlockedInner() {
 
 export default function ChatBlockedPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <ChatBlockedInner />
     </AuthGuard>
   );

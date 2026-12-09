@@ -46,14 +46,20 @@ export const feedbackService = {
 export const adminFeedbackService = {
   list(params: {
     status?: FeedbackStatus;
+    category?: FeedbackCategory;
     search?: string;
+    from?: string;
+    to?: string;
     page?: number;
     size?: number;
   }) {
     return api.page<FeedbackResponse>("/admin/feedbacks", {
       query: {
         status: params.status,
+        category: params.category,
         search: params.search,
+        from: params.from,
+        to: params.to,
         page: params.page ?? 0,
         size: params.size ?? 20,
       },

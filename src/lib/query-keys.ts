@@ -112,8 +112,6 @@ export const qk = {
     ["shipments", "detail", shipmentId] as const,
   shippingQuote: (params: Record<string, unknown>) =>
     ["shipments", "quote", params] as const,
-  shippingRates: (params: Record<string, unknown> = {}) =>
-    ["shipments", "rates", params] as const,
 
   warehouses: (params: Record<string, unknown> = {}) =>
     ["inventory", "warehouses", params] as const,
@@ -148,15 +146,13 @@ export const qk = {
     ["chat", "conversations", "detail", conversationId] as const,
   messages: (conversationId: string) =>
     ["chat", "messages", conversationId] as const,
-  unreadCounts: ["chat", "unread-counts"] as const,
+  unreadCounts: (scope: "ALL" | "BUYER" | "MERCHANT" = "ALL") =>
+    ["chat", "unread-counts", scope] as const,
   chatBlocks: ["chat", "blocks"] as const,
   chatAutoReply: (merchantId: string) =>
     ["chat", "auto-reply", merchantId] as const,
 
   notifications: (limit = 50) => ["notifications", "list", limit] as const,
-  notificationTemplates: (limit: number) =>
-    ["notifications", "templates", limit] as const,
-  notificationProviders: ["notifications", "providers"] as const,
 
   provinces: (countryCode = "VN") =>
     ["geography", "provinces", countryCode] as const,

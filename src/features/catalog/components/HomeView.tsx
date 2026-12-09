@@ -4,12 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ArrowRight,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { ArrowRight, Layers, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, ProductCardSkeleton } from "@/shared/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/hooks";
@@ -19,10 +14,7 @@ import {
   promotionService,
   recommendationService,
 } from "@/lib/services";
-import type {
-  FlashSaleInfo,
-  RecommendationReason,
-} from "@/types";
+import type { FlashSaleInfo, RecommendationReason } from "@/types";
 import ProductCard from "@/components/product/ProductCard";
 import FlashSaleSection from "@/components/product/FlashSaleSection";
 import { useAuthStore } from "@/stores/auth.store";
@@ -53,7 +45,15 @@ export default function HomePage() {
   }, []);
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const userId = useAuthStore((s) => s.user?.userId);
+  const user = useAuthStore((s) => s.user);
+  const userId = user?.userId;
+  const roleCodes = (user?.roles ?? []).map((role) =>
+    role.replace(/^ROLE_/, ""),
+  );
+  const isStaff =
+    roleCodes.includes("CS_ADMIN") || roleCodes.includes("SYSTEM_ADMIN");
+  const isMerchant = roleCodes.includes("MERCHANT");
+  const showSellerSection = !isStaff && !isMerchant;
   const guestViewed = useGuestRecommendationStore((s) => s.viewed);
   const guestSeed = useGuestRecommendationStore((s) => s.seed);
   const [pageNonce] = useState(() =>
@@ -318,7 +318,10 @@ export default function HomePage() {
           {catLoading && (
             <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-y-6 gap-x-2">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={`cat-skel-${i}`} className="flex flex-col items-center gap-2.5 animate-pulse">
+                <div
+                  key={`cat-skel-${i}`}
+                  className="flex flex-col items-center gap-2.5 animate-pulse"
+                >
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gray-100" />
                   <div className="w-14 h-3 bg-gray-100 rounded-full" />
                 </div>
@@ -336,7 +339,11 @@ export default function HomePage() {
               {displayedCategories.map((node) => {
                 const cat = node.category;
                 return (
-                  <motion.div key={cat.categoryId} variants={fadeUp} className="flex justify-center">
+                  <motion.div
+                    key={cat.categoryId}
+                    variants={fadeUp}
+                    className="flex justify-center"
+                  >
                     <Link
                       href={`/products?categoryId=${cat.categoryId}`}
                       className="group flex flex-col items-center text-center w-full max-w-[110px] transition-transform duration-200"
@@ -354,7 +361,7 @@ export default function HomePage() {
                             />
                           </div>
                         ) : (
-                          <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 group-hover:bg-gray-100 transition-colors">
+                          <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-full flex items-center justify-center text-gray-600 transition-colors">
                             <Layers size={24} strokeWidth={1.75} />
                           </div>
                         )}
@@ -400,7 +407,11 @@ export default function HomePage() {
               className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 lg:gap-4"
             >
               {recommendedProducts.map((product) => (
-                <motion.div key={product.id} variants={fadeUp} className="h-full">
+                <motion.div
+                  key={product.id}
+                  variants={fadeUp}
+                  className="h-full"
+                >
                   <ProductCard
                     id={product.id}
                     name={product.name}
@@ -440,53 +451,53 @@ export default function HomePage() {
         </div>
       </section>
 
+      {showSellerSection && (
+        <section className="relative py-24">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center z-10">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+            >
+              <h2 className="mt-2 pb-1 text-3xl lg:text-5xl leading-[1.2] font-extrabold bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 bg-clip-text text-transparent tracking-tight">
+                {t("home.startSelling")}
+              </h2>
 
-      {/* For Merchants Section */}
-      <section className="relative py-24">
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.5 }}
-          >
-            <h2 className="mt-2 pb-1 text-3xl lg:text-5xl leading-[1.2] font-extrabold bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 bg-clip-text text-transparent tracking-tight">
-              {t("home.startSelling")}
-            </h2>
+              <p className="mt-4 text-gray-600 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed">
+                {t("home.startSellingDesc")}
+              </p>
 
-            <p className="mt-4 text-gray-600 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed">
-              {t("home.startSellingDesc")}
-            </p>
-
-            <div className="mt-10 flex justify-center">
-              <div className="relative h-56 w-56 flex items-center justify-center">
-                <Image
-                  src="/images/logo_without_text.png"
-                  alt="Aionn"
-                  width={194}
-                  height={181}
-                  className="relative h-full w-full object-contain drop-shadow-md hover:scale-105 transition-transform duration-300"
-                />
-              </div>
-            </div>
-
-            <div className="mt-10">
-              <Link href={merchantRegisterHref}>
-                <Button
-                  size="lg"
-                  className="group bg-gray-900 hover:bg-black text-white font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl px-9 py-4 border-none hover:scale-[1.02] cursor-pointer"
-                >
-                  {t("home.registerFree")}
-                  <ArrowRight
-                    size={18}
-                    className="ml-2 transition-transform duration-200 group-hover:translate-x-1.5"
+              <div className="mt-10 flex justify-center">
+                <div className="relative h-56 w-56 flex items-center justify-center">
+                  <Image
+                    src="/images/logo_without_text.png"
+                    alt="Aionn"
+                    width={194}
+                    height={181}
+                    className="relative h-full w-full object-contain drop-shadow-md hover:scale-105 transition-transform duration-300"
                   />
-                </Button>
-              </Link>
-            </div>
-          </motion.div>
-        </div>
-      </section>
+                </div>
+              </div>
+
+              <div className="mt-10">
+                <Link href={merchantRegisterHref}>
+                  <Button
+                    size="lg"
+                    className="group bg-gray-900 hover:bg-black text-white font-semibold shadow-lg hover:shadow-xl transition-all rounded-xl px-9 py-4 border-none hover:scale-[1.02] cursor-pointer"
+                  >
+                    {t("home.registerFree")}
+                    <ArrowRight
+                      size={18}
+                      className="ml-2 transition-transform duration-200 group-hover:translate-x-1.5"
+                    />
+                  </Button>
+                </Link>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

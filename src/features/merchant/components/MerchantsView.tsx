@@ -123,9 +123,29 @@ export default function MerchantsPage() {
     staleTime: 60 * 60_000,
   });
 
+  const { data: allMerchantsPage } = useQuery({
+    queryKey: ["merchants", "province-options"],
+    queryFn: () => merchantService.listPaged(0, 100),
+    staleTime: 5 * 60_000,
+  });
+
+  const usedProvinceCodes = useMemo(
+    () =>
+      new Set(
+        (allMerchantsPage?.content ?? [])
+          .filter((item) => item.status === "ACTIVE")
+          .map((item) => item.provinceCode)
+          .filter((code): code is string => Boolean(code)),
+      ),
+    [allMerchantsPage],
+  );
+
   const activeProvinces = useMemo(
-    () => (provinces ?? []).filter((p) => !p.code.startsWith("VN-")),
-    [provinces],
+    () =>
+      (provinces ?? []).filter(
+        (p) => !p.code.startsWith("VN-") && usedProvinceCodes.has(p.code),
+      ),
+    [provinces, usedProvinceCodes],
   );
 
   const provinceNameByCode = useMemo(() => {

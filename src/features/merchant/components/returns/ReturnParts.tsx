@@ -504,7 +504,7 @@ export function ReturnDetailModal({
                           <track kind="captions" />
                         </video>
                         <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white transition-colors group-hover:bg-black/40">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/50">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full">
                             <Play size={18} className="fill-current" />
                           </span>
                         </span>

@@ -48,12 +48,14 @@ const ALLOWED_IMAGE_TYPES = [
 ];
 
 const STATUS_PILL_CLASS: Record<MerchantStatus, string> = {
+  PENDING: "border-amber-400/30 bg-amber-400/10 text-amber-300",
   ACTIVE: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
   SUSPENDED: "border-amber-400/30 bg-amber-400/10 text-amber-300",
   CLOSED: "border-rose-400/30 bg-rose-400/10 text-rose-300",
 };
 
 const statusLabelKey: Record<MerchantStatus, string> = {
+  PENDING: "statuses.merchant.PENDING",
   ACTIVE: "merchant.settings.statusActive",
   SUSPENDED: "merchant.settings.statusSuspended",
   CLOSED: "merchant.settings.statusClosed",

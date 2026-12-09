@@ -1,8 +1,9 @@
 "use client";
 
 import { FormEvent, use, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Gift, Loader2 } from "lucide-react";
+import { ArrowLeft, Gift, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import AuthGuard from "@/components/auth/AuthGuard";
 import VoucherManagement from "@/components/promotion/VoucherManagement";
@@ -43,7 +44,7 @@ function GrantVoucherCard({ campaignId }: { campaignId: string }) {
   }
 
   return (
-    <div className="mb-6 overflow-hidden rounded-2xl border border-slate-600/60 bg-white/[0.04]">
+    <div className="mb-6 overflow-hidden rounded-2xl border border-gray-500 bg-slate-800/70">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -63,7 +64,7 @@ function GrantVoucherCard({ campaignId }: { campaignId: string }) {
       {open && (
         <form
           onSubmit={submit}
-          className="grid gap-4 border-t border-slate-600/60 px-5 pb-5 pt-4 md:grid-cols-3"
+          className="grid gap-4 border-t border-slate-500/60 px-5 pb-5 pt-4 md:grid-cols-3"
         >
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
@@ -106,10 +107,8 @@ function GrantVoucherCard({ campaignId }: { campaignId: string }) {
               disabled={grant.isPending}
               className={adminPrimaryClass}
             >
-              {grant.isPending ? (
+              {grant.isPending && (
                 <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Gift size={14} />
               )}
               {t("adminCampaignVouchers.grantSubmit")}
             </button>
@@ -129,14 +128,26 @@ export default function AdminCampaignVouchersPage({
   const { t } = useTranslation();
   return (
     <AuthGuard requiredRoles={["SYSTEM_ADMIN"]}>
-      <GrantVoucherCard campaignId={campaignId} />
-      <VoucherManagement
-        title={t("adminCampaignVouchers.title", { id: campaignId })}
-        description={t("adminCampaignVouchers.description")}
-        queryKey={["campaign-vouchers", campaignId]}
-        load={() => campaignService.listVouchers(campaignId, 100)}
-        issue={(input) => campaignService.issueVoucher(campaignId, input)}
-      />
+      <div className="min-h-screen">
+        <Link
+          href="/admin/promotions/campaigns?tab=campaigns"
+          className="group mb-6 inline-flex items-center gap-2 text-sm font-bold text-slate-400 transition-colors hover:text-white"
+        >
+          <ArrowLeft
+            size={16}
+            className="text-slate-500 transition-transform group-hover:-translate-x-0.5 group-hover:text-white"
+          />
+          {t("common.back")}
+        </Link>
+        <GrantVoucherCard campaignId={campaignId} />
+        <VoucherManagement
+          variant="console"
+          title={t("adminCampaignVouchers.title", { id: campaignId })}
+          queryKey={["campaign-vouchers", campaignId]}
+          load={() => campaignService.listVouchers(campaignId, 100)}
+          issue={(input) => campaignService.issueVoucher(campaignId, input)}
+        />
+      </div>
     </AuthGuard>
   );
 }

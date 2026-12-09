@@ -18,8 +18,7 @@ import {
 import type { ProductVariant } from "@/types";
 
 interface VariantDraft {
-  attribute: string;
-  value: string;
+  attributes: { attribute: string; value: string }[];
   price: string;
   weightGram: string;
   lengthCm: string;
@@ -28,14 +27,39 @@ interface VariantDraft {
 }
 
 const EMPTY_VARIANT: VariantDraft = {
-  attribute: "color",
-  value: "",
+  attributes: [{ attribute: "color", value: "" }],
   price: "",
   weightGram: "",
   lengthCm: "",
   widthCm: "",
   heightCm: "",
 };
+
+function attributeValuesOf(draft: VariantDraft) {
+  return Object.fromEntries(
+    (draft.attributes ?? [])
+      .map((row) => ({
+        attribute: row.attribute,
+        value: row.value.trim(),
+      }))
+      .filter((row) => row.value.length > 0)
+      .map((row) => [row.attribute, row.value]),
+  );
+}
+
+function variantKey(draft: VariantDraft) {
+  return (draft.attributes ?? [])
+    .filter((row) => row.value.trim())
+    .map((row) => `${row.attribute}:${row.value.trim()}`)
+    .join("|");
+}
+
+function variantDisplayValue(draft: VariantDraft) {
+  return (draft.attributes ?? [])
+    .filter((row) => row.value.trim())
+    .map((row) => row.value.trim())
+    .join(" / ");
+}
 
 function NewProductInner() {
   const router = useRouter();
@@ -69,17 +93,28 @@ function NewProductInner() {
   }
 
   async function handleAddVariantDraft() {
-    const value = newVariant.value.trim();
+    const attributes = (newVariant.attributes ?? [])
+      .map((row) => ({
+        attribute: row.attribute,
+        value: row.value.trim(),
+      }))
+      .filter((row) => row.value.length > 0);
     const price = Number(newVariant.price);
-    if (!value || !Number.isFinite(price) || price <= 0) {
+    if (attributes.length === 0 || !Number.isFinite(price) || price <= 0) {
       toast.error(t("merchant.productEdit.errorVariantInputs"));
+      return false;
+    }
+    if (
+      new Set(attributes.map((row) => row.attribute)).size !== attributes.length
+    ) {
+      toast.error(t("merchant.productEdit.errorDuplicateAttribute"));
       return false;
     }
     const weightGram = Number(newVariant.weightGram);
     if (!Number.isFinite(weightGram) || weightGram <= 0) {
       toast.error(
         t("merchant.productNew.errorWeightRequired", {
-          value,
+          value: variantDisplayValue(newVariant),
         }),
       );
       return false;
@@ -94,7 +129,7 @@ function NewProductInner() {
       toast.error(t("merchant.productNew.errorDimensionsIncomplete"));
       return false;
     }
-    setVariants((prev) => [...prev, { ...newVariant, value }]);
+    setVariants((prev) => [...prev, { ...newVariant, attributes }]);
     setNewVariant(EMPTY_VARIANT);
     toast.success(t("merchant.productEdit.variantAdded"));
     return true;
@@ -106,7 +141,7 @@ function NewProductInner() {
     const heightCm = variant.heightCm === "" ? null : Number(variant.heightCm);
     return {
       skuId: `draft-${index}`,
-      attributeValues: { [variant.attribute]: variant.value },
+      attributeValues: attributeValuesOf(variant),
       price: Number(variant.price),
       currency: "VND",
       weightGram: Number(variant.weightGram),
@@ -155,25 +190,26 @@ function NewProductInner() {
     let failures = 0;
     const newlySaved: string[] = [];
     for (const v of variants) {
-      if (savedVariantValues.includes(v.value)) continue;
+      const key = variantKey(v);
+      if (savedVariantValues.includes(key)) continue;
       const lengthCm = v.lengthCm === "" ? null : Number(v.lengthCm);
       const widthCm = v.widthCm === "" ? null : Number(v.widthCm);
       const heightCm = v.heightCm === "" ? null : Number(v.heightCm);
       const hasBox = lengthCm != null && widthCm != null && heightCm != null;
       try {
         await productService.defineVariant(productId, {
-          attributeValues: { [v.attribute]: v.value },
+          attributeValues: attributeValuesOf(v),
           price: Number(v.price),
           currency: "VND",
           weightGram: Number(v.weightGram),
           ...(hasBox ? { lengthCm, widthCm, heightCm } : {}),
         });
-        newlySaved.push(v.value);
+        newlySaved.push(key);
       } catch (err) {
         failures += 1;
         toast.error(
           t("merchant.productNew.errorVariantFailed", {
-            value: v.value,
+            value: variantDisplayValue(v),
             error: getErrorMessage(err),
           }),
         );
@@ -300,12 +336,17 @@ function NewProductInner() {
           />
         </div>
 
-        <div className="flex flex-wrap justify-end gap-3 pt-6">
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-6">
+          {variants.length === 0 && (
+            <p className="mr-auto text-xs font-medium text-amber-600">
+              {t("merchant.productNew.errorVariantRequired")}
+            </p>
+          )}
           <Button
             type="submit"
             size="lg"
             loading={loading}
-            disabled={uploading}
+            disabled={uploading || variants.length === 0}
           >
             {loading ? (
               <>

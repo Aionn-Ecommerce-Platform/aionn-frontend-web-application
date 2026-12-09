@@ -18,14 +18,17 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { Badge, RatingStars } from "@/shared/ui";
+import { RatingStars } from "@/shared/ui";
 import { getLocalizedAddress } from "@/shared/lib/address-utils";
 import { isVideoUrl } from "@/shared/lib/media";
 import { formatCurrency } from "@/shared/lib/utils";
 import { getProductStatus } from "@/lib/domain/status/product";
 import type { Address, Product, ProductVariant } from "@/types";
 import type { Locale } from "@/stores/locale.store";
-import { formatVariantKey, formatVariantValue } from "@/shared/lib/product-utils";
+import {
+  formatVariantKey,
+  formatVariantValue,
+} from "@/shared/lib/product-utils";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 interface Props {
@@ -58,6 +61,8 @@ interface Props {
   adding: boolean;
   handleAddToCart: () => void;
   handleBuyNow: () => void;
+  purchaseBlocked?: boolean;
+  attributeLabels?: Record<string, string>;
   onNotifyRestock?: () => void;
   restockSubscribed?: boolean;
   restockLoading?: boolean;
@@ -136,6 +141,8 @@ export default function ProductMainCard(props: Props) {
     adding,
     handleAddToCart,
     handleBuyNow,
+    purchaseBlocked = false,
+    attributeLabels,
     onNotifyRestock,
     restockSubscribed,
     restockLoading,
@@ -351,9 +358,21 @@ export default function ProductMainCard(props: Props) {
             <div>
               {product.status !== "PUBLISHED" && statusConfig && (
                 <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <Badge variant={statusConfig.variant}>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                      statusConfig.variant === "success"
+                        ? "border-emerald-200/80 bg-emerald-50 text-emerald-700"
+                        : statusConfig.variant === "warning"
+                          ? "border-amber-300 bg-amber-50 text-amber-700"
+                          : statusConfig.variant === "danger"
+                            ? "border-rose-300 bg-rose-50 text-rose-700"
+                            : statusConfig.variant === "info"
+                              ? "border-sky-300 bg-sky-50 text-sky-700"
+                              : "border-gray-300 bg-gray-50 text-gray-700"
+                    }`}
+                  >
                     {t(statusConfig.labelKey)}
-                  </Badge>
+                  </span>
                 </div>
               )}
 
@@ -567,7 +586,7 @@ export default function ProductMainCard(props: Props) {
                           {t("productDetail.buyerProtectionTitle")}
                         </h4>
                         <div className="border-t border-gray-400 pt-3 flex items-start gap-3">
-                          <div className="w-8 h-8 rounded-full bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                          <div className="w-8 h-8 rounded-full text-red-500 flex items-center justify-center shrink-0">
                             <Package size={16} />
                           </div>
                           <div>
@@ -606,7 +625,7 @@ export default function ProductMainCard(props: Props) {
                       className="grid grid-cols-[88px_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-6"
                     >
                       <h3 className="pt-2.5 text-sm font-normal text-gray-500">
-                        {formatVariantKey(key, locale)}
+                        {formatVariantKey(key, locale, attributeLabels)}
                       </h3>
                       <div className="flex flex-wrap gap-2">
                         {(attributeOptions[key] ?? []).map((value) => {
@@ -708,55 +727,64 @@ export default function ProductMainCard(props: Props) {
               </div>
             </div>
 
-            <div className="mt-8 flex gap-3 lg:translate-y-1">
-              <button
-                type="button"
-                className="h-12 flex-1 rounded-xl border border-gray-950 bg-gray-950 text-white hover:bg-neutral-800 hover:border-neutral-800 font-bold transition-colors duration-200 shadow-xs cursor-pointer active:scale-[0.99] disabled:border-gray-400 disabled:bg-gray-100 disabled:text-gray-400 disabled:hover:bg-gray-100 disabled:hover:text-gray-400 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base select-none"
-                onClick={handleAddToCart}
-                disabled={
-                  adding ||
-                  (Boolean(currentVariant) && stock !== null && stock <= 0)
-                }
-              >
-                {adding ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 size={18} className="animate-spin text-current" />
-                    <span>{t("common.loading")}</span>
-                  </span>
-                ) : (
-                  <>
-                    <ShoppingCart
-                      size={18}
-                      className="mr-2 text-current stroke-[2.2] shrink-0"
-                    />
-                    <span>
-                      {Boolean(currentVariant) && stock !== null && stock <= 0
-                        ? t("productDetail.outOfStock")
-                        : t("products.addToCart")}
+            {purchaseBlocked ? (
+              <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800 lg:translate-y-1">
+                {t("productDetail.staffCannotPurchase")}
+              </div>
+            ) : (
+              <div className="mt-8 flex gap-3 lg:translate-y-1">
+                <button
+                  type="button"
+                  className="h-12 flex-1 rounded-xl border border-gray-950 bg-gray-950 text-white hover:bg-neutral-800 hover:border-neutral-800 font-bold transition-colors duration-200 shadow-xs cursor-pointer active:scale-[0.99] disabled:border-gray-400 disabled:bg-gray-100 disabled:text-gray-400 disabled:hover:bg-gray-100 disabled:hover:text-gray-400 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base select-none"
+                  onClick={handleAddToCart}
+                  disabled={
+                    adding ||
+                    (Boolean(currentVariant) && stock !== null && stock <= 0)
+                  }
+                >
+                  {adding ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2
+                        size={18}
+                        className="animate-spin text-current"
+                      />
+                      <span>{t("common.loading")}</span>
                     </span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                className="h-12 flex-1 rounded-xl border border-purple-500/40 bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 text-white hover:from-purple-600 hover:via-fuchsia-500 hover:to-indigo-600 font-bold transition-all duration-200 shadow-lg shadow-purple-600/25 hover:shadow-purple-600/40 cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base select-none"
-                onClick={handleBuyNow}
-                disabled={
-                  adding ||
-                  (Boolean(currentVariant) && stock !== null && stock <= 0)
-                }
-              >
-                <Zap
-                  size={17}
-                  className="mr-2 text-current fill-current shrink-0"
-                />
-                <span>
-                  {Boolean(currentVariant) && stock !== null && stock <= 0
-                    ? t("productDetail.outOfStock")
-                    : t("products.buyNow")}
-                </span>
-              </button>{" "}
-            </div>
+                  ) : (
+                    <>
+                      <ShoppingCart
+                        size={18}
+                        className="mr-2 text-current stroke-[2.2] shrink-0"
+                      />
+                      <span>
+                        {Boolean(currentVariant) && stock !== null && stock <= 0
+                          ? t("productDetail.outOfStock")
+                          : t("products.addToCart")}
+                      </span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="h-12 flex-1 rounded-xl border border-purple-500/40 bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 text-white hover:from-purple-600 hover:via-fuchsia-500 hover:to-indigo-600 font-bold transition-all duration-200 shadow-lg shadow-purple-600/25 hover:shadow-purple-600/40 cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base select-none"
+                  onClick={handleBuyNow}
+                  disabled={
+                    adding ||
+                    (Boolean(currentVariant) && stock !== null && stock <= 0)
+                  }
+                >
+                  <Zap
+                    size={17}
+                    className="mr-2 text-current fill-current shrink-0"
+                  />
+                  <span>
+                    {Boolean(currentVariant) && stock !== null && stock <= 0
+                      ? t("productDetail.outOfStock")
+                      : t("products.buyNow")}
+                  </span>
+                </button>{" "}
+              </div>
+            )}
             {Boolean(currentVariant) && stock !== null && stock <= 0 && (
               <button
                 type="button"

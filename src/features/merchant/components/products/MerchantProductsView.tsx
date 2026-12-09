@@ -306,7 +306,7 @@ function MerchantProductsInner() {
           </ConsoleEmptyState>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => {
                 const cfg = getProductStatus(product.status);
                 const cheapest = product.variants.reduce<

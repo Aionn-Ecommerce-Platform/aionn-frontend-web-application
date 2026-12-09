@@ -99,7 +99,7 @@ export default function ContactPage() {
         <div className="space-y-6">
           <div className="bg-white rounded-2xl border border-gray-400 p-6 sm:p-7 shadow-xs hover:border-brand/50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex items-start sm:items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-xl text-brand flex items-center justify-center shrink-0">
                 <MessageCircle size={24} />
               </div>
               <div className="space-y-1 max-w-2xl">

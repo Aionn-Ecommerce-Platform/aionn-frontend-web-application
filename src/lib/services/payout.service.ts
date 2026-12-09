@@ -63,10 +63,24 @@ export const merchantPayoutService = {
 };
 
 export const adminPayoutService = {
-  list(status: PayoutStatus = "PENDING", limit = 100) {
-    return api.get<MerchantPayout[]>("/admin/payouts", {
-      query: { status, limit },
+  list(status?: PayoutStatus, page = 0, size = 20, search = "") {
+    return api.page<MerchantPayout>("/admin/payouts", {
+      query: {
+        status: status || undefined,
+        search: search.trim() || undefined,
+        page,
+        size,
+      },
     });
+  },
+  stats() {
+    return api.get<{
+      total: number;
+      pending: number;
+      processing: number;
+      completed: number;
+      failed: number;
+    }>("/admin/payouts/stats");
   },
   complete(payoutId: string, externalRef: string) {
     return api.post<MerchantPayout>(`/admin/payouts/${payoutId}/complete`, {
@@ -102,10 +116,23 @@ export interface CodReconciliation {
 }
 
 export const adminCodReconciliationService = {
-  list(status?: CodReconciliationStatus) {
-    return api.get<CodReconciliation[]>("/payments/admin/cod-reconciliations", {
-      query: { status },
+  list(status?: CodReconciliationStatus, page = 0, size = 20, search = "") {
+    return api.page<CodReconciliation>("/payments/admin/cod-reconciliations", {
+      query: {
+        status: status || undefined,
+        search: search.trim() || undefined,
+        page,
+        size,
+      },
     });
+  },
+  stats() {
+    return api.get<{
+      total: number;
+      pending: number;
+      remitted: number;
+      mismatch: number;
+    }>("/payments/admin/cod-reconciliations/stats");
   },
   reconcile(
     codId: string,

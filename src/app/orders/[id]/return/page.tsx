@@ -533,7 +533,7 @@ function ReturnRequestInner({ orderId }: { orderId: string }) {
                 disabled={!canReturn || submitting}
                 className="flex w-full flex-col items-center justify-center rounded-lg px-4 py-6 text-gray-400 transition-colors hover:bg-brand/5/20 hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+                <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full text-gray-500">
                   <ImagePlus size={24} />
                 </div>
                 <span className="text-base font-bold text-gray-950">
@@ -650,7 +650,7 @@ export default function ReturnRequestPage({
 }) {
   const { id } = use(params);
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <ReturnRequestInner orderId={id} />
     </AuthGuard>
   );

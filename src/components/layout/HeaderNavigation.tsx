@@ -7,7 +7,7 @@ import { useTranslation } from "@/hooks";
 
 interface Props {
   mobileOpen: boolean;
-  sellHref: string;
+  sellHref?: string | null;
   onCloseMobile: () => void;
 }
 
@@ -28,7 +28,9 @@ export default function HeaderNavigation({
     ...primaryLinks,
     { href: "/feedback", label: t("common.feedback") },
     { href: "/contact", label: t("common.contactUs") },
-    { href: sellHref, label: t("common.sellOnAionn") },
+    ...(sellHref
+      ? [{ href: sellHref, label: t("common.sellOnAionn") }]
+      : []),
   ];
 
   return (

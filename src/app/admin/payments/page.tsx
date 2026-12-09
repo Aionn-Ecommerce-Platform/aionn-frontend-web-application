@@ -1,24 +1,48 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
   CreditCard,
-  Search,
+  Eye,
   Loader2,
   RefreshCcw,
-  AlertTriangle,
+  XCircle,
 } from "lucide-react";
-import toast from "react-hot-toast";
-import { Button, Modal } from "@/shared/ui";
-import { AdminEmpty, AdminHeader, AdminPill } from "@/features/admin";
+import {
+  Button,
+  FilterDropdown,
+  Modal,
+  Pagination,
+  RowActionButton,
+} from "@/shared/ui";
+import {
+  AdminEmpty,
+  AdminHeader,
+  AdminPill,
+  AdminSearch,
+  AdminStats,
+  AdminTable,
+  adminRow,
+  adminTd,
+  adminOutlineClass,
+} from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
-import { paymentService } from "@/lib/services";
+import { adminUserService, orderService, paymentService } from "@/lib/services";
+import { getOrderStatus } from "@/lib/domain/status/order";
 import { getPaymentStatus } from "@/lib/domain/status/payment";
 import { getErrorMessage } from "@/shared/lib/errors";
-import { formatDateTime, formatNumber } from "@/shared/lib/utils";
-import { useTranslation } from "@/hooks";
-import type { Payment } from "@/types";
+import { formatCurrency, formatDateTime } from "@/shared/lib/utils";
+import { useDebounce, useTranslation } from "@/hooks";
+import type { Payment, PaymentStatus } from "@/types";
+
+const PAGE_SIZE = 20;
+
+const centerTh =
+  "whitespace-nowrap px-4 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400";
 
 const PAYMENT_TONE = {
   default: "neutral",
@@ -28,132 +52,205 @@ const PAYMENT_TONE = {
   danger: "danger",
 } as const;
 
-function DetailRow({
+const STATUS_FILTERS: Array<{ value: "" | PaymentStatus; labelKey: string }> = [
+  { value: "", labelKey: "adminPayments.allStatuses" },
+  { value: "INITIATED", labelKey: "statuses.payment.INITIATED" },
+  { value: "PROCESSING", labelKey: "statuses.payment.PROCESSING" },
+  { value: "PAID", labelKey: "statuses.payment.PAID" },
+  { value: "FAILED", labelKey: "statuses.payment.FAILED" },
+  { value: "REFUNDED", labelKey: "statuses.payment.REFUNDED" },
+];
+
+const GATEWAY_FILTERS = ["", "VNPAY", "STRIPE", "COD"];
+
+const GATEWAY_TONE: Record<string, "info" | "purple" | "warning"> = {
+  VNPAY: "info",
+  STRIPE: "purple",
+  COD: "warning",
+};
+
+const COUNT_STATUSES: Array<{ key: string; status?: PaymentStatus }> = [
+  { key: "ALL" },
+  { key: "PAID", status: "PAID" },
+  { key: "PROCESSING", status: "PROCESSING" },
+  { key: "INITIATED", status: "INITIATED" },
+  { key: "FAILED", status: "FAILED" },
+  { key: "REFUNDED", status: "REFUNDED" },
+];
+
+function DetailField({
   label,
   value,
-  mono,
+  breakAll,
 }: {
   label: string;
   value: ReactNode;
-  mono?: boolean;
+  breakAll?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-3 items-center gap-4 px-6 py-3">
-      <dt className="text-xs uppercase text-slate-400">{label}</dt>
-      <dd
-        className={`col-span-2 text-sm text-slate-200 ${mono ? "font-mono text-xs" : ""}`}
+    <div>
+      <p className="text-gray-500">{label}</p>
+      <div
+        className={
+          breakAll
+            ? "break-all font-medium text-gray-900"
+            : "font-medium text-gray-900"
+        }
       >
         {value}
-      </dd>
+      </div>
     </div>
   );
 }
 
 function AdminPaymentsInner() {
-  const { t } = useTranslation();
-  const [paymentId, setPaymentId] = useState("");
-  const [orderId, setOrderId] = useState("");
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [refundTarget, setRefundTarget] = useState<Payment | null>(null);
+  const { t, locale } = useTranslation();
+  const [status, setStatus] = useState<"" | PaymentStatus>("");
+  const [gateway, setGateway] = useState("");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search.trim(), 300);
+  const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState<Payment | null>(null);
 
-  const lookupByIdMutation = useMutation({
-    mutationFn: (id: string) => paymentService.get(id.trim()),
-    onSuccess: (data) => setPayments([data]),
-    onError: (err) => {
-      setPayments([]);
-      toast.error(getErrorMessage(err));
-    },
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["admin-payments", status, gateway, debouncedSearch, page],
+    queryFn: () =>
+      paymentService.listAdmin({
+        status: status || undefined,
+        gateway: gateway || undefined,
+        search: debouncedSearch || undefined,
+        page: page - 1,
+        size: PAGE_SIZE,
+      }),
   });
+  const payments = data?.content ?? [];
+  const totalPages = Math.max(1, data?.totalPages ?? 1);
 
-  const lookupByOrderMutation = useMutation({
-    mutationFn: (id: string) => paymentService.listByOrder(id.trim()),
-    onSuccess: (data) => setPayments(data),
-    onError: (err) => {
-      setPayments([]);
-      toast.error(getErrorMessage(err));
+  const { data: paymentCounts } = useQuery({
+    queryKey: ["admin-payment-counts"],
+    queryFn: async () => {
+      const results = await Promise.all(
+        COUNT_STATUSES.map((entry) =>
+          paymentService
+            .listAdmin({
+              status: entry.status,
+              page: 0,
+              size: 1,
+            })
+            .catch(() => null),
+        ),
+      );
+      return COUNT_STATUSES.reduce<Record<string, number>>(
+        (acc, entry, index) => {
+          acc[entry.key] = results[index]?.totalElements ?? 0;
+          return acc;
+        },
+        {},
+      );
     },
   });
 
   return (
     <div className="min-h-screen">
-      <AdminHeader
-        icon={CreditCard}
-        title={t("adminPayments.title")}
-        description={t("adminPayments.description")}
+      <AdminHeader icon={CreditCard} title={t("adminPayments.title")} />
+
+      <AdminStats
+        columns="lg:grid-cols-5"
+        stats={[
+          {
+            label: t("adminPayments.statsTotal"),
+            value: paymentCounts?.ALL ?? "—",
+            icon: CreditCard,
+          },
+          {
+            label: t("adminPayments.statsPaid"),
+            value: paymentCounts?.PAID ?? "—",
+            icon: CheckCircle2,
+            iconClass: "text-emerald-300",
+          },
+          {
+            label: t("adminPayments.statsProcessing"),
+            value: paymentCounts
+              ? (paymentCounts.INITIATED ?? 0) + (paymentCounts.PROCESSING ?? 0)
+              : "—",
+            icon: Clock,
+            iconClass: "text-amber-300",
+          },
+          {
+            label: t("adminPayments.statsFailed"),
+            value: paymentCounts?.FAILED ?? "—",
+            icon: XCircle,
+            iconClass: "text-rose-300",
+          },
+          {
+            label: t("adminPayments.statsRefunded"),
+            value: paymentCounts?.REFUNDED ?? "—",
+            icon: RefreshCcw,
+            iconClass: "text-sky-300",
+          },
+        ]}
       />
 
-      <div className="mb-6 grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-slate-600/60 bg-white/[0.04] p-5">
-          <label className="mb-2 block text-sm font-medium text-slate-300">
-            {t("adminPayments.lookupPaymentId")}
-          </label>
-          <div className="flex gap-3">
-            <div className="relative flex-1">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-                size={18}
-              />
-              <input
-                type="text"
-                placeholder="PAY_..."
-                value={paymentId}
-                onChange={(e) => setPaymentId(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && paymentId.trim()) {
-                    lookupByIdMutation.mutate(paymentId);
-                  }
-                }}
-                className="w-full rounded-xl border border-gray-500 bg-white/5 py-2.5 pl-10 pr-4 text-sm text-slate-100 placeholder:text-slate-500 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-              />
-            </div>
-            <Button
-              onClick={() => lookupByIdMutation.mutate(paymentId)}
-              loading={lookupByIdMutation.isPending}
-              disabled={!paymentId.trim()}
-            >
-              {t("adminPayments.search")}
-            </Button>
+      <div className="mb-5 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-64 flex-1">
+            <AdminSearch
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+              placeholder={t("adminPayments.searchPlaceholder")}
+              fullWidth
+            />
           </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-600/60 bg-white/[0.04] p-5">
-          <label className="mb-2 block text-sm font-medium text-slate-300">
-            {t("adminPayments.lookupOrderId")}
-          </label>
-          <div className="flex gap-3">
-            <div className="relative flex-1">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-                size={18}
-              />
-              <input
-                type="text"
-                placeholder="ORD_..."
-                value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && orderId.trim()) {
-                    lookupByOrderMutation.mutate(orderId);
-                  }
-                }}
-                className="w-full rounded-xl border border-gray-500 bg-white/5 py-2.5 pl-10 pr-4 text-sm text-slate-100 placeholder:text-slate-500 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-              />
-            </div>
-            <Button
-              onClick={() => lookupByOrderMutation.mutate(orderId)}
-              loading={lookupByOrderMutation.isPending}
-              disabled={!orderId.trim()}
-            >
-              {t("adminPayments.search")}
-            </Button>
-          </div>
+          <FilterDropdown
+            label={t("common.status")}
+            value={status}
+            onChange={(value) => {
+              setStatus(value as "" | PaymentStatus);
+              setPage(1);
+            }}
+            options={STATUS_FILTERS.map((item) => ({
+              value: item.value,
+              label: t(item.labelKey),
+            }))}
+          />
+          <FilterDropdown
+            label={t("adminPayments.gateway")}
+            value={gateway}
+            onChange={(value) => {
+              setGateway(value);
+              setPage(1);
+            }}
+            options={GATEWAY_FILTERS.map((value) => ({
+              value,
+              label: value || t("adminPayments.allGateways"),
+            }))}
+          />
         </div>
       </div>
 
-      {lookupByIdMutation.isPending || lookupByOrderMutation.isPending ? (
+      {isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="animate-spin text-purple-300" size={28} />
         </div>
+      ) : isError ? (
+        <AdminEmpty
+          icon={AlertCircle}
+          title={t("adminPayments.loadError")}
+          description={getErrorMessage(error)}
+          action={
+            <Button
+              size="admin"
+              variant="outline"
+              className={adminOutlineClass}
+              onClick={() => void refetch()}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          }
+        />
       ) : payments.length === 0 ? (
         <AdminEmpty
           icon={CreditCard}
@@ -161,238 +258,225 @@ function AdminPaymentsInner() {
           description={t("adminPayments.emptyDescription")}
         />
       ) : (
-        <div className="space-y-4">
-          {payments.map((p) => (
-            <PaymentCard
-              key={p.paymentId}
-              payment={p}
-              onRefund={() => setRefundTarget(p)}
-            />
-          ))}
-        </div>
+        <>
+          <AdminTable>
+            <thead>
+              <tr className="border-b border-slate-500/60 bg-white/[0.03]">
+                <th className={centerTh}>{t("adminPayments.payment")}</th>
+                <th className={centerTh}>{t("adminPayments.amount")}</th>
+                <th className={centerTh}>{t("adminPayments.gateway")}</th>
+                <th className={centerTh}>{t("common.status")}</th>
+                <th className={centerTh}>{t("common.actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((payment) => {
+                const statusConfig = getPaymentStatus(payment.status);
+                return (
+                  <tr key={payment.paymentId} className={adminRow}>
+                    <td className={`${adminTd} text-center`}>
+                      <p
+                        className="mx-auto max-w-[190px] truncate text-sm font-semibold text-white"
+                        title={payment.paymentId}
+                      >
+                        {payment.paymentId}
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        {formatDateTime(payment.createdAt, locale)}
+                      </p>
+                    </td>
+                    <td className={`${adminTd} text-center`}>
+                      <p className="whitespace-nowrap font-semibold text-white">
+                        {formatCurrency(
+                          payment.amount,
+                          payment.currency,
+                          locale,
+                        )}
+                      </p>
+                      {payment.refundedAmount > 0 && (
+                        <p className="mt-0.5 whitespace-nowrap text-[11px] text-amber-300">
+                          {t("adminPayments.refundedShort", {
+                            amount: formatCurrency(
+                              payment.refundedAmount,
+                              payment.currency,
+                              locale,
+                            ),
+                          })}
+                        </p>
+                      )}
+                    </td>
+                    <td className={`${adminTd} text-center`}>
+                      <AdminPill
+                        tone={
+                          GATEWAY_TONE[(payment.gateway ?? "").toUpperCase()] ??
+                          "neutral"
+                        }
+                      >
+                        {payment.gateway ?? "—"}
+                      </AdminPill>
+                    </td>
+                    <td className={`${adminTd} text-center`}>
+                      <AdminPill tone={PAYMENT_TONE[statusConfig.variant]}>
+                        {t(statusConfig.labelKey)}
+                      </AdminPill>
+                    </td>
+                    <td className={`${adminTd} text-center`}>
+                      <div className="flex items-center justify-center gap-1">
+                        <RowActionButton
+                          icon={Eye}
+                          label={t("common.view")}
+                          onClick={() => setDetail(payment)}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </AdminTable>
+
+          <Pagination
+            currentPage={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
+        </>
       )}
 
-      {refundTarget && (
-        <RefundModal
-          payment={refundTarget}
-          onClose={() => setRefundTarget(null)}
-          onSuccess={(updated) => {
-            setPayments((prev) =>
-              prev.map((p) =>
-                p.paymentId === updated.paymentId ? updated : p,
-              ),
-            );
-            setRefundTarget(null);
-          }}
-        />
+      {detail && (
+        <Modal
+          isOpen
+          onClose={() => setDetail(null)}
+          title={t("adminPayments.detailTitle")}
+          size="2xl"
+        >
+          <PaymentDetail payment={detail} />
+        </Modal>
       )}
     </div>
   );
 }
 
-function PaymentCard({
-  payment,
-  onRefund,
-}: {
-  payment: Payment;
-  onRefund: () => void;
-}) {
+function PaymentDetail({ payment }: { payment: Payment }) {
   const { t, locale } = useTranslation();
-  const status = getPaymentStatus(payment.status);
-  const refundable = payment.amount - payment.refundedAmount;
-  const canRefund = payment.status === "PAID" && refundable > 0;
+  const statusConfig = getPaymentStatus(payment.status);
+  const { data: buyer } = useQuery({
+    queryKey: ["admin-payment-buyer", payment.userId],
+    queryFn: () => adminUserService.get(payment.userId).catch(() => null),
+  });
+  const { data: orderStatus } = useQuery({
+    queryKey: ["admin-payment-order-status", payment.orderId],
+    queryFn: async () => {
+      const page = await orderService.adminList({
+        search: payment.orderId,
+        page: 0,
+        size: 5,
+      });
+      return (
+        page.content.find((entry) => entry.orderId === payment.orderId)
+          ?.status ?? null
+      );
+    },
+  });
+  const orderStatusConfig = orderStatus ? getOrderStatus(orderStatus) : null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-600/60 bg-white/[0.04]">
-      <div className="flex items-start justify-between gap-4 border-b border-slate-600/60 px-6 py-4">
-        <div>
-          <p className="mb-1 font-mono text-xs text-slate-400">
-            {payment.paymentId}
-          </p>
-          <h3 className="text-base font-semibold text-white">
-            {formatNumber(payment.amount, locale)} {payment.currency}
-            <span className="ml-2 text-xs text-slate-400">
-              {t("adminPayments.viaGateway", { gateway: payment.gateway })}
-            </span>
-          </h3>
-          {payment.refundedAmount > 0 && (
-            <p className="mt-1 text-xs text-amber-300">
-              {t("adminPayments.refunded", {
-                amount: `${formatNumber(payment.refundedAmount, locale)} ${payment.currency}`,
-              })}
-            </p>
-          )}
-        </div>
-        <AdminPill tone={PAYMENT_TONE[status.variant]}>
-          {t(status.labelKey)}
-        </AdminPill>
-      </div>
-
-      <dl className="divide-y divide-white/5">
-        <DetailRow label="Order ID" value={payment.orderId} mono />
-        <DetailRow label="User ID" value={payment.userId} mono />
-        <DetailRow
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+        <DetailField
+          label={t("adminPayments.paymentId")}
+          value={payment.paymentId}
+          breakAll
+        />
+        <DetailField
+          label={t("adminPayments.orderId")}
+          value={payment.orderId}
+          breakAll
+        />
+        <DetailField
+          label={t("adminPayments.buyer")}
+          value={
+            <>
+              <span>{buyer?.displayName ?? buyer?.username ?? "—"}</span>
+              {buyer?.email && (
+                <span className="block text-xs font-normal text-gray-500">
+                  {buyer.email}
+                </span>
+              )}
+            </>
+          }
+        />
+        <DetailField
+          label={t("adminPayments.amountLabel")}
+          value={formatCurrency(payment.amount, payment.currency, locale)}
+        />
+        <DetailField
+          label={t("adminPayments.gateway")}
+          value={payment.gateway ?? "—"}
+        />
+        <DetailField
+          label={t("common.status")}
+          value={
+            <AdminPill tone={PAYMENT_TONE[statusConfig.variant]}>
+              {t(statusConfig.labelKey)}
+            </AdminPill>
+          }
+        />
+        <DetailField
+          label={t("adminPayments.orderStatus")}
+          value={
+            orderStatusConfig ? (
+              <AdminPill tone={PAYMENT_TONE[orderStatusConfig.variant]}>
+                {t(orderStatusConfig.labelKey)}
+              </AdminPill>
+            ) : (
+              "—"
+            )
+          }
+        />
+        <DetailField
           label={t("adminPayments.transaction")}
           value={payment.transactionNo ?? "—"}
-          mono
+          breakAll
         />
-        <DetailRow
+        <DetailField
           label={t("adminPayments.createdAt")}
           value={formatDateTime(payment.createdAt, locale)}
         />
         {payment.paidAt && (
-          <DetailRow
+          <DetailField
             label={t("adminPayments.paidAt")}
             value={formatDateTime(payment.paidAt, locale)}
           />
         )}
-        {payment.errorReason && (
-          <DetailRow
-            label={t("adminPayments.error")}
-            value={
-              <span className="text-rose-300">
-                {payment.errorCode ? `[${payment.errorCode}] ` : ""}
-                {payment.errorReason}
-              </span>
-            }
+        {payment.refundedAmount > 0 && (
+          <DetailField
+            label={t("adminPayments.refundedLabel")}
+            value={formatCurrency(
+              payment.refundedAmount,
+              payment.currency,
+              locale,
+            )}
           />
         )}
-      </dl>
+      </div>
 
-      {canRefund && (
-        <div className="flex justify-end border-t border-slate-600/60 px-6 py-4">
-          <Button variant="outline" size="sm" onClick={onRefund}>
-            <RefreshCcw size={14} className="mr-1.5" />
-            {t("adminPayments.refundRemaining", {
-              amount: `${formatNumber(refundable, locale)} ${payment.currency}`,
-            })}
-          </Button>
+      {payment.errorReason && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <p className="font-medium">{t("adminPayments.error")}</p>
+          <p>
+            {payment.errorCode ? `[${payment.errorCode}] ` : ""}
+            {payment.errorReason}
+          </p>
+        </div>
+      )}
+
+      {payment.refundEligible && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-700">
+          {t("adminPayments.refundAutoHint")}
         </div>
       )}
     </div>
-  );
-}
-
-function RefundModal({
-  payment,
-  onClose,
-  onSuccess,
-}: {
-  payment: Payment;
-  onClose: () => void;
-  onSuccess: (updated: Payment) => void;
-}) {
-  const { t, locale } = useTranslation();
-  const refundable = payment.amount - payment.refundedAmount;
-  const [amount, setAmount] = useState(String(refundable));
-  const [reason, setReason] = useState("");
-
-  const refundMutation = useMutation({
-    mutationFn: () =>
-      paymentService.refund(payment.paymentId, {
-        amount: Number(amount),
-        currency: payment.currency,
-        reason: reason.trim(),
-      }),
-    onSuccess: (data) => {
-      toast.success(t("adminPayments.refundSuccess"));
-      onSuccess(data);
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  const submit = () => {
-    const n = Number(amount);
-    if (Number.isNaN(n) || n <= 0) {
-      toast.error(t("adminPayments.invalidAmount"));
-      return;
-    }
-    if (n > refundable) {
-      toast.error(t("adminPayments.exceedsRefundable"));
-      return;
-    }
-    if (!reason.trim()) {
-      toast.error(t("adminPayments.reasonRequired"));
-      return;
-    }
-    refundMutation.mutate();
-  };
-
-  return (
-    <Modal isOpen onClose={onClose} title={t("adminPayments.refundTitle")}>
-      <div className="space-y-4">
-        <div className="space-y-1 rounded-xl border border-slate-600/60 bg-white/[0.04] p-3 text-xs text-slate-300">
-          <p>
-            <span className="text-slate-400">Payment:</span>{" "}
-            <span className="font-mono">{payment.paymentId}</span>
-          </p>
-          <p>
-            {t("adminPayments.paidAmount", {
-              amount: `${formatNumber(payment.amount, locale)} ${payment.currency}`,
-            })}
-          </p>
-          <p>
-            {t("adminPayments.refunded", {
-              amount: `${formatNumber(payment.refundedAmount, locale)} ${payment.currency}`,
-            })}
-          </p>
-          <p className="font-medium text-white">
-            {t("adminPayments.refundableAmount", {
-              amount: `${formatNumber(refundable, locale)} ${payment.currency}`,
-            })}
-          </p>
-        </div>
-
-        <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">
-          <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
-          <p>{t("adminPayments.warning")}</p>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            {t("adminPayments.refundAmount", {
-              currency: payment.currency,
-            })}
-          </label>
-          <input
-            type="number"
-            min="0"
-            max={refundable}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full rounded-xl border border-gray-500 bg-white/5 px-3 py-2 text-sm text-slate-100 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            {t("adminPayments.reason")}
-          </label>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={3}
-            placeholder={t("adminPayments.reasonPlaceholder")}
-            className="w-full rounded-xl border border-gray-500 bg-white/5 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            disabled={refundMutation.isPending}
-          >
-            {t("adminPayments.cancel")}
-          </Button>
-          <Button
-            onClick={submit}
-            loading={refundMutation.isPending}
-            className="bg-amber-600 hover:bg-amber-700"
-          >
-            {t("adminPayments.confirm")}
-          </Button>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

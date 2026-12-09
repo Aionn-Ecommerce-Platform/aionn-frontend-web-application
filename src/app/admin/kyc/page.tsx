@@ -1,18 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Loader2,
   ShieldCheck,
   CheckCircle2,
   XCircle,
   Clock,
-  ExternalLink,
   Eye,
 } from "lucide-react";
-import toast from "react-hot-toast";
-import { Badge, Button, FilterDropdown, Modal } from "@/shared/ui";
+import { Badge, FilterDropdown, Modal, RowActionButton } from "@/shared/ui";
 import {
   AdminEmpty,
   AdminHeader,
@@ -27,13 +25,30 @@ import AuthGuard from "@/components/auth/AuthGuard";
 import { useDebounce, useTranslation } from "@/hooks";
 import { adminKycService, adminUserService } from "@/lib/services";
 import { getKycStatus } from "@/lib/domain/status/kyc";
-import { getErrorMessage } from "@/shared/lib/errors";
-import { formatDateTime } from "@/shared/lib/utils";
+import { formatDateTime, cn } from "@/shared/lib/utils";
 import type { KycProfile, KycStatus } from "@/types";
 
-const TABS: KycStatus[] = ["SUBMITTED", "IN_REVIEW", "APPROVED", "REJECTED"];
+const STATUS_TABS: KycStatus[] = [
+  "SUBMITTED",
+  "IN_REVIEW",
+  "APPROVED",
+  "REJECTED",
+];
 
-const DOC_TYPES = ["", "CCCD", "PASSPORT"] as const;
+type KycTab = KycStatus | "ALL";
+
+const DOC_TYPE_OPTIONS = [
+  { value: "", labelKey: "common.all" },
+  { value: "CCCD", labelKey: "adminKyc.docTypeCccd" },
+  { value: "ID_CARD", labelKey: "adminKyc.docTypeIdCard" },
+  { value: "CMND", labelKey: "adminKyc.docTypeCmnd" },
+  { value: "PASSPORT", labelKey: "adminKyc.docTypePassport" },
+  {
+    value: "DRIVER_LICENSE",
+    labelKey: "adminKyc.docTypeDriverLicense",
+  },
+  { value: "DOCUMENT", labelKey: "adminKyc.docTypeDocument" },
+];
 
 const TONE = {
   default: "neutral",
@@ -48,35 +63,63 @@ const DOC_TONE: Record<string, "purple" | "info" | "neutral"> = {
   PASSPORT: "info",
 };
 
-type DialogState =
-  | { kind: "idle" }
-  | { kind: "approve"; kyc: KycProfile }
-  | { kind: "reject"; kyc: KycProfile }
-  | { kind: "in-review"; kyc: KycProfile };
-
 const centerTh =
   "whitespace-nowrap px-4 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400";
 
+function DetailField({
+  label,
+  value,
+  mono,
+  className,
+}: {
+  label: string;
+  value?: string | number | null;
+  mono?: boolean;
+  className?: string;
+}) {
+  const text =
+    value === null || value === undefined || `${value}`.trim() === ""
+      ? "—"
+      : `${value}`;
+  return (
+    <div className={className}>
+      <p className="text-gray-500">{label}</p>
+      <p className={cn("font-medium text-gray-900", mono && "break-all")}>
+        {text}
+      </p>
+    </div>
+  );
+}
+
 function AdminKycInner() {
   const { t, locale } = useTranslation();
-  const qc = useQueryClient();
-  const [tab, setTab] = useState<KycStatus>("SUBMITTED");
+  const [tab, setTab] = useState<KycTab>("ALL");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
-  const [docTypeFilter, setDocTypeFilter] = useState<"" | "CCCD" | "PASSPORT">(
-    "",
-  );
-  const [dialog, setDialog] = useState<DialogState>({ kind: "idle" });
+  const [docTypeFilter, setDocTypeFilter] = useState("");
   const [selected, setSelected] = useState<KycProfile | null>(null);
-  const [note, setNote] = useState("");
 
   const searchTerm = debouncedSearch.trim() || undefined;
 
-  const { data, isLoading } = useQuery({
+  const { data: items = [], isLoading } = useQuery({
     queryKey: ["admin-kyc", tab, searchTerm],
-    queryFn: () => adminKycService.listByStatus(tab, searchTerm, 100),
+    queryFn: async (): Promise<KycProfile[]> => {
+      if (tab !== "ALL") {
+        const result = await adminKycService.listByStatus(tab, searchTerm, 100);
+        return result.data ?? [];
+      }
+      const lists = await Promise.all(
+        STATUS_TABS.map((status) =>
+          adminKycService.listByStatus(status, searchTerm, 100),
+        ),
+      );
+      return lists
+        .flatMap((result) => result.data ?? [])
+        .sort((a, b) =>
+          (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""),
+        );
+    },
   });
-  const items = data?.data ?? [];
   const visibleItems = docTypeFilter
     ? items.filter((item) => item.docType === docTypeFilter)
     : items;
@@ -101,79 +144,19 @@ function AdminKycInner() {
     queryKey: ["admin-kyc-counts"],
     queryFn: async () => {
       const lists = await Promise.all(
-        TABS.map((status) =>
+        STATUS_TABS.map((status) =>
           adminKycService.listByStatus(status, undefined, 100),
         ),
       );
-      return TABS.reduce<Record<string, number>>((acc, status, index) => {
-        acc[status] = lists[index]?.data?.length ?? 0;
-        return acc;
-      }, {});
+      return STATUS_TABS.reduce<Record<string, number>>(
+        (acc, status, index) => {
+          acc[status] = lists[index]?.data?.length ?? 0;
+          return acc;
+        },
+        {},
+      );
     },
   });
-
-  function refresh() {
-    qc.invalidateQueries({ queryKey: ["admin-kyc"] });
-    qc.invalidateQueries({ queryKey: ["admin-kyc-counts"] });
-  }
-
-  const approveMu = useMutation({
-    mutationFn: (vars: { kycId: string; note?: string }) =>
-      adminKycService.approve(vars.kycId, vars.note),
-    onSuccess: () => {
-      toast.success(t("adminKyc.approvedToast"));
-      setDialog({ kind: "idle" });
-      setSelected(null);
-      refresh();
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  const rejectMu = useMutation({
-    mutationFn: (vars: { kycId: string; reason: string }) =>
-      adminKycService.reject(vars.kycId, vars.reason),
-    onSuccess: () => {
-      toast.success(t("adminKyc.rejectedToast"));
-      setDialog({ kind: "idle" });
-      setSelected(null);
-      refresh();
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  const inReviewMu = useMutation({
-    mutationFn: (vars: { kycId: string; note?: string }) =>
-      adminKycService.markInReview(vars.kycId, vars.note),
-    onSuccess: () => {
-      toast.success(t("adminKyc.inReviewToast"));
-      setDialog({ kind: "idle" });
-      setSelected(null);
-      refresh();
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  function openDialog(s: DialogState) {
-    setDialog(s);
-    setNote("");
-  }
-
-  function submitDialog() {
-    if (dialog.kind === "approve") {
-      approveMu.mutate({ kycId: dialog.kyc.kycId, note: note || undefined });
-    } else if (dialog.kind === "reject") {
-      if (!note.trim()) {
-        toast.error(t("adminKyc.rejectReasonRequired"));
-        return;
-      }
-      rejectMu.mutate({ kycId: dialog.kyc.kycId, reason: note.trim() });
-    } else if (dialog.kind === "in-review") {
-      inReviewMu.mutate({ kycId: dialog.kyc.kycId, note: note || undefined });
-    }
-  }
-
-  const isMutating =
-    approveMu.isPending || rejectMu.isPending || inReviewMu.isPending;
 
   return (
     <div className="min-h-screen">
@@ -183,7 +166,7 @@ function AdminKycInner() {
         stats={[
           {
             label: t("adminConsole.stats.total"),
-            value: TABS.reduce(
+            value: STATUS_TABS.reduce(
               (sum, status) => sum + (counts?.[status] ?? 0),
               0,
             ),
@@ -222,21 +205,22 @@ function AdminKycInner() {
         <FilterDropdown
           label={t("common.status")}
           value={tab}
-          onChange={(value) => setTab(value as KycStatus)}
-          options={TABS.map((status) => ({
-            value: status,
-            label: t(getKycStatus(status).labelKey),
-          }))}
+          onChange={(value) => setTab(value as KycTab)}
+          options={[
+            { value: "ALL", label: t("common.all") },
+            ...STATUS_TABS.map((status) => ({
+              value: status,
+              label: t(getKycStatus(status).labelKey),
+            })),
+          ]}
         />
         <FilterDropdown
           label={t("adminKyc.docType")}
           value={docTypeFilter}
-          onChange={(value) =>
-            setDocTypeFilter(value as "" | "CCCD" | "PASSPORT")
-          }
-          options={DOC_TYPES.map((type) => ({
-            value: type,
-            label: type || t("adminKyc.allDocTypes"),
+          onChange={setDocTypeFilter}
+          options={DOC_TYPE_OPTIONS.map((type) => ({
+            value: type.value,
+            label: t(type.labelKey),
           }))}
         />
       </div>
@@ -254,7 +238,7 @@ function AdminKycInner() {
       ) : (
         <AdminTable>
           <thead>
-            <tr className="border-b border-slate-600/60 bg-white/[0.03]">
+            <tr className="border-b border-slate-500/60 bg-white/[0.03]">
               <th className={centerTh}>{t("adminUsers.user")}</th>
               <th className={centerTh}>{t("adminKyc.docType")}</th>
               <th className={centerTh}>{t("common.status")}</th>
@@ -292,14 +276,11 @@ function AdminKycInner() {
                       : "—"}
                   </td>
                   <td className={`${adminTd} text-center`}>
-                    <button
-                      type="button"
+                    <RowActionButton
+                      icon={Eye}
+                      label={t("common.view")}
                       onClick={() => setSelected(kyc)}
-                      aria-label={t("common.view")}
-                      className="inline-flex cursor-pointer items-center justify-center rounded-lg p-2 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-                    >
-                      <Eye size={16} />
-                    </button>
+                    />
                   </td>
                 </tr>
               );
@@ -308,231 +289,141 @@ function AdminKycInner() {
         </AdminTable>
       )}
 
-      <Modal
-        isOpen={selected !== null}
-        onClose={() => setSelected(null)}
-        title={t("adminKyc.title")}
-        size="full"
-      >
-        {selected && (
-          <div className="max-h-[80vh] space-y-6 overflow-y-auto pr-2">
-            <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <p className="text-gray-500">KYC ID</p>
-                <p className="break-all font-mono font-medium text-gray-900">
-                  {selected.kycId}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("adminUsers.user")}</p>
-                <p className="font-medium text-gray-900">
-                  {userProfiles?.get(selected.userId)?.displayName ??
-                    userProfiles?.get(selected.userId)?.username ??
-                    selected.userId}
-                </p>
-                {userProfiles?.get(selected.userId)?.email && (
-                  <p className="text-xs text-gray-500">
-                    {userProfiles.get(selected.userId)?.email}
+      {selected !== null && (
+        <Modal
+          isOpen
+          onClose={() => setSelected(null)}
+          title={t("adminKyc.title")}
+          size="full"
+        >
+          {selected && (
+            <div className="max-h-[80vh] space-y-6 overflow-y-auto pr-2">
+              <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="text-gray-500">{t("adminUsers.user")}</p>
+                  <p className="font-medium text-gray-900">
+                    {userProfiles?.get(selected.userId)?.displayName ??
+                      userProfiles?.get(selected.userId)?.username ??
+                      selected.userId}
                   </p>
-                )}
-                {userProfiles?.get(selected.userId)?.phone && (
-                  <p className="text-xs text-gray-500">
-                    {userProfiles.get(selected.userId)?.phone}
+                </div>
+                <div>
+                  <p className="text-gray-500">Email</p>
+                  <p className="break-all font-medium text-gray-900">
+                    {userProfiles?.get(selected.userId)?.email ?? "—"}
                   </p>
-                )}
-              </div>
-              <div>
-                <p className="text-gray-500">User ID</p>
-                <p className="break-all font-mono font-medium text-gray-900">
-                  {selected.userId}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("adminKyc.docType")}</p>
-                <p className="font-medium text-gray-900">
-                  {selected.docType ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("adminKyc.submittedLabel")}</p>
-                <p className="font-medium text-gray-900">
-                  {selected.submittedAt
-                    ? formatDateTime(selected.submittedAt, locale)
-                    : "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">Provider</p>
-                <p className="font-medium text-gray-900">
-                  {selected.provider ?? "—"}
-                  {selected.providerReviewStatus
-                    ? ` · ${selected.providerReviewStatus}`
-                    : ""}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("common.status")}</p>
-                <Badge
-                  variant={getKycStatus(selected.status).variant}
-                  className="!mt-1 !rounded-full !px-3 !py-1 !text-xs"
-                >
-                  {t(getKycStatus(selected.status).labelKey)}
-                </Badge>
-              </div>
-            </div>
-
-            {(selected.reviewNote || selected.rejectReason) && (
-              <div className="border-t border-gray-300 pt-4">
-                <h3 className="mb-2 font-semibold text-gray-900">
-                  {t("common.info")}
-                </h3>
-                <div className="space-y-2 rounded-md bg-gray-200 p-4 text-sm">
-                  {selected.reviewNote && (
-                    <div className="flex justify-between gap-4">
-                      <span className="text-gray-500">
-                        {t("adminKyc.noteDescription")}
-                      </span>
-                      <span className="text-right text-gray-900">
-                        {selected.reviewNote}
-                      </span>
-                    </div>
-                  )}
-                  {selected.rejectReason && (
-                    <div className="flex justify-between gap-4">
-                      <span className="text-gray-500">
-                        {t("adminKyc.rejectTitle")}
-                      </span>
-                      <span className="text-right text-rose-600">
-                        {selected.rejectReason}
-                      </span>
-                    </div>
-                  )}
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("common.phone")}</p>
+                  <p className="font-medium text-gray-900">
+                    {userProfiles?.get(selected.userId)?.phone ?? "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("adminKyc.docType")}</p>
+                  <p className="font-medium text-gray-900">
+                    {selected.docType ?? "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">
+                    {t("adminKyc.submittedLabel")}
+                  </p>
+                  <p className="font-medium text-gray-900">
+                    {selected.submittedAt
+                      ? formatDateTime(selected.submittedAt, locale)
+                      : "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("common.status")}</p>
+                  <Badge
+                    variant={getKycStatus(selected.status).variant}
+                    className="!mt-1 !rounded-full !px-3 !py-1 !text-xs"
+                  >
+                    {t(getKycStatus(selected.status).labelKey)}
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-gray-500">
+                    {t("adminKyc.approvedAtLabel")}
+                  </p>
+                  <p className="font-medium text-gray-900">
+                    {selected.approvedAt
+                      ? formatDateTime(selected.approvedAt, locale)
+                      : "—"}
+                  </p>
                 </div>
               </div>
-            )}
 
-            {selected.blobUrl && (
-              <a
-                href={selected.blobUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800"
-              >
-                <ExternalLink size={15} />
-                {t("adminKyc.viewDocument")}
-              </a>
-            )}
+              <div className="border-t border-gray-300 pt-4">
+                <h3 className="mb-2 font-semibold text-gray-900">
+                  {t("adminKyc.providerReconciliation")}
+                </h3>
+                <div className="grid gap-3 rounded-md bg-gray-200 p-4 text-sm sm:grid-cols-2">
+                  <DetailField
+                    label={t("adminKyc.provider")}
+                    value={selected.provider}
+                  />
+                  <DetailField
+                    label={t("adminKyc.providerReference")}
+                    value={selected.providerApplicantId}
+                    mono
+                  />
+                  <DetailField
+                    label={t("adminKyc.providerStatus")}
+                    value={selected.providerReviewStatus}
+                  />
+                  <DetailField
+                    label={t("adminKyc.faceMatchScore")}
+                    value={
+                      selected.providerFaceMatchScore != null
+                        ? `${selected.providerFaceMatchScore}%`
+                        : null
+                    }
+                  />
+                  <DetailField
+                    label={t("adminKyc.declinedCodes")}
+                    value={selected.providerDeclinedCodes}
+                    mono
+                    className="sm:col-span-2"
+                  />
+                </div>
+              </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-300 pt-4">
-              {(selected.status === "SUBMITTED" ||
-                selected.status === "IN_REVIEW") && (
-                <>
-                  {selected.status === "SUBMITTED" && (
-                    <button
-                      type="button"
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-amber-900/30 transition-colors hover:bg-amber-600"
-                      onClick={() =>
-                        openDialog({ kind: "in-review", kyc: selected })
-                      }
-                    >
-                      <Clock size={14} />
-                      {t("adminKyc.review")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-emerald-900/30 transition-colors hover:bg-emerald-500"
-                    onClick={() =>
-                      openDialog({ kind: "approve", kyc: selected })
-                    }
-                  >
-                    <CheckCircle2 size={14} />
-                    {t("adminKyc.approve")}
-                  </button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() =>
-                      openDialog({ kind: "reject", kyc: selected })
-                    }
-                  >
-                    <XCircle size={14} className="mr-1" />
-                    {t("adminKyc.reject")}
-                  </Button>
-                </>
+              {(selected.reviewNote || selected.rejectReason) && (
+                <div className="border-t border-gray-300 pt-4">
+                  <h3 className="mb-2 font-semibold text-gray-900">
+                    {t("common.info")}
+                  </h3>
+                  <div className="space-y-2 rounded-md bg-gray-200 p-4 text-sm">
+                    {selected.reviewNote && (
+                      <div className="flex justify-between gap-4">
+                        <span className="text-gray-500">
+                          {t("adminKyc.noteDescription")}
+                        </span>
+                        <span className="text-right text-gray-900">
+                          {selected.reviewNote}
+                        </span>
+                      </div>
+                    )}
+                    {selected.rejectReason && (
+                      <div className="flex justify-between gap-4">
+                        <span className="text-gray-500">
+                          {t("adminKyc.rejectTitle")}
+                        </span>
+                        <span className="text-right text-rose-600">
+                          {selected.rejectReason}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
-              <Button variant="outline" onClick={() => setSelected(null)}>
-                {t("common.close")}
-              </Button>
             </div>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={dialog.kind !== "idle"}
-        onClose={() => setDialog({ kind: "idle" })}
-        title={
-          dialog.kind === "approve"
-            ? t("adminKyc.approveTitle")
-            : dialog.kind === "reject"
-              ? t("adminKyc.rejectTitle")
-              : dialog.kind === "in-review"
-                ? t("adminKyc.inReviewTitle")
-                : ""
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            {dialog.kind === "reject"
-              ? t("adminKyc.rejectDescription")
-              : t("adminKyc.noteDescription")}
-          </p>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={4}
-            placeholder={
-              dialog.kind === "reject"
-                ? t("adminKyc.rejectPlaceholder")
-                : t("adminKyc.notePlaceholder")
-            }
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none"
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setDialog({ kind: "idle" })}
-              disabled={isMutating}
-            >
-              {t("adminKyc.cancel")}
-            </Button>
-            {dialog.kind === "reject" ? (
-              <Button
-                variant="danger"
-                onClick={submitDialog}
-                loading={isMutating}
-              >
-                {t("adminKyc.confirm")}
-              </Button>
-            ) : (
-              <button
-                type="button"
-                onClick={submitDialog}
-                disabled={isMutating}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                  dialog.kind === "approve"
-                    ? "bg-emerald-600 shadow-emerald-900/30 hover:bg-emerald-500"
-                    : "bg-amber-500 shadow-amber-900/30 hover:bg-amber-600"
-                }`}
-              >
-                {isMutating && <Loader2 size={14} className="animate-spin" />}
-                {t("adminKyc.confirm")}
-              </button>
-            )}
-          </div>
-        </div>
-      </Modal>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

@@ -48,6 +48,11 @@ export const orderService = {
   cancel(orderId: string, reason: string) {
     return api.post<Order>(`/ordering/orders/${orderId}/cancel`, { reason });
   },
+  adminCancel(orderId: string, reason: string) {
+    return api.post<Order>(`/ordering/orders/admin/${orderId}/cancel`, {
+      reason,
+    });
+  },
 
   changeShippingInfo(
     orderId: string,
@@ -107,6 +112,7 @@ export const orderService = {
   adminList(
     params: {
       status?: string;
+      merchantId?: string;
       search?: string;
       page?: number;
       size?: number;
@@ -115,6 +121,7 @@ export const orderService = {
     return api.page<Order>("/ordering/orders/admin", {
       query: {
         status: params.status,
+        merchantId: params.merchantId,
         search: params.search,
         page: params.page ?? 0,
         size: params.size ?? 20,
@@ -142,6 +149,10 @@ export const orderService = {
     let cursor = start;
     let totalRevenue = 0;
     let totalOrders = 0;
+    const trendByDate = new Map<
+      string,
+      { date: string; revenue: number; orders: number }
+    >();
     const formatDate = (time: number) =>
       new Date(time).toISOString().slice(0, 10);
 
@@ -153,10 +164,26 @@ export const orderService = {
       });
       totalRevenue += chunk.totalRevenue ?? 0;
       totalOrders += chunk.totalOrders ?? 0;
+      for (const point of chunk.revenueTrend ?? []) {
+        const existing = trendByDate.get(point.date) ?? {
+          date: point.date,
+          revenue: 0,
+          orders: 0,
+        };
+        existing.revenue += point.revenue ?? 0;
+        existing.orders += point.orders ?? 0;
+        trendByDate.set(point.date, existing);
+      }
       cursor = chunkEnd + DAY_MS;
     }
 
-    return { totalRevenue, totalOrders };
+    return {
+      totalRevenue,
+      totalOrders,
+      revenueTrend: [...trendByDate.values()].sort((left, right) =>
+        left.date.localeCompare(right.date),
+      ),
+    };
   },
 
   merchantTopProducts(
@@ -181,11 +208,13 @@ export const orderService = {
     return api.post<Order>(`/ordering/orders/${orderId}/reject`, { reason });
   },
 
-  complete(orderId: string) {
-    return api.post<Order>(`/ordering/orders/${orderId}/complete`);
+  complete(orderId: string, reason?: string) {
+    return api.post<Order>(`/ordering/orders/${orderId}/complete`, {
+      reason,
+    });
   },
 
-  ship(orderId: string, body: { shipmentId: string }) {
+  ship(orderId: string, body: { shipmentId: string; reason?: string }) {
     return api.post<Order>(`/ordering/orders/${orderId}/ship`, body);
   },
 };
@@ -331,6 +360,12 @@ export const adminOrderReturnService = {
     return api.post<OrderReturn>(
       `/admin/ordering/returns/${returnId}/item-received`,
       { itemCondition },
+    );
+  },
+  retryRefund(returnId: string) {
+    return api.post<OrderReturn>(
+      `/admin/ordering/returns/${returnId}/retry-refund`,
+      {},
     );
   },
 };

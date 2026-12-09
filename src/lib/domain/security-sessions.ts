@@ -79,7 +79,7 @@ export function groupSessions(
     ),
   })).sort((left, right) => {
     // Keep the current device pinned first, then show the most recently
-    // active devices so the collapsed list really is "latest 3".
+    // active devices so the collapsed list really is "latest 5".
     if (left.containsCurrent !== right.containsCurrent) {
       return left.containsCurrent ? -1 : 1;
     }

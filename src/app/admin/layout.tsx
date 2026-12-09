@@ -1,3 +1,4 @@
+import AuthGuard from "@/components/auth/AuthGuard";
 import ConsoleLayout from "@/components/layout/ConsoleLayout";
 
 export default function AdminLayout({
@@ -5,5 +6,9 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <ConsoleLayout kind="admin">{children}</ConsoleLayout>;
+  return (
+    <AuthGuard requiredRoles={["SYSTEM_ADMIN", "CS_ADMIN"]}>
+      <ConsoleLayout kind="admin">{children}</ConsoleLayout>
+    </AuthGuard>
+  );
 }

@@ -14,6 +14,13 @@ export {
 export { kycService, adminKycService } from "./kyc.service";
 export { adminUserService } from "./admin-user.service";
 export { consentService } from "./consent.service";
+export { legalDocumentService } from "./legal-document.service";
+export type {
+  LegalDocument,
+  LegalDocumentSection,
+  LegalDocumentType,
+  UpdateLegalDocumentInput,
+} from "./legal-document.service";
 export { feedbackService, adminFeedbackService } from "./feedback.service";
 
 export { productService } from "./product.service";
@@ -23,6 +30,10 @@ export { recommendationService } from "./recommendation.service";
 export { searchHistoryService } from "./search-history.service";
 export { categoryService } from "./category.service";
 export { merchantService } from "./merchant.service";
+export type {
+  MerchantBusinessType,
+  RegisterMerchantInput,
+} from "./merchant.service";
 export { presenceService } from "./presence.service";
 export { brandService } from "./brand.service";
 export { attributeTemplateService } from "./attribute-template.service";

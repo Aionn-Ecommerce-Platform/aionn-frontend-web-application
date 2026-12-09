@@ -9,7 +9,7 @@ import { Button } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { useTranslation } from "@/hooks";
 import { getPaymentFailureMessage } from "@/lib/payment-i18n";
-import { paymentService } from "@/lib/services";
+import { orderService, paymentService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import type { Payment } from "@/types";
 
@@ -31,20 +31,47 @@ function PaymentReturnInner() {
   const paymentId = params.get("paymentId") ?? params.get("vnp_TxnRef");
   const orderIdHint = params.get("orderId");
 
-  const missingId = !paymentId;
+  const [resolvedPaymentId, setResolvedPaymentId] = useState<string | null>(
+    null,
+  );
+  const [resolvingOrder, setResolvingOrder] = useState(
+    Boolean(!paymentId && orderIdHint),
+  );
+
+  const effectivePaymentId = paymentId ?? resolvedPaymentId;
+  const missingId = !effectivePaymentId && !resolvingOrder;
 
   const [payment, setPayment] = useState<Payment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
 
+  // Some gateway returns arrive with only an orderId. Recover the payment id
+  // from the order instead of showing a false "missing payment" screen.
   useEffect(() => {
-    if (!paymentId) return;
+    if (paymentId || !orderIdHint) return;
+    let cancelled = false;
+    orderService
+      .get(orderIdHint)
+      .then((order) => {
+        if (!cancelled) setResolvedPaymentId(order.paymentId ?? null);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setResolvingOrder(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paymentId, orderIdHint]);
+
+  useEffect(() => {
+    if (!effectivePaymentId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const tick = async () => {
       try {
-        const result = await paymentService.get(paymentId);
+        const result = await paymentService.get(effectivePaymentId);
         if (cancelled) return;
         setPayment(result);
         setAttempts((n) => n + 1);
@@ -76,7 +103,7 @@ function PaymentReturnInner() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [paymentId, orderIdHint, router]);
+  }, [effectivePaymentId, orderIdHint, router]);
 
   const orderId = payment?.orderId ?? orderIdHint;
 
@@ -90,7 +117,7 @@ function PaymentReturnInner() {
   }, [payment, error, missingId]);
 
   return (
-    <div className="min-h-[60vh] bg-gray-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-[60vh] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md bg-white rounded-2xl border border-gray-100 shadow-lg shadow-gray-200/60 p-8 text-center">
         {view === "loading" && (
           <>

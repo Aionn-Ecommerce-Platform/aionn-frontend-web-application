@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Shield, Check, XCircle, Loader2, Download } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Badge, Switch as Toggle } from "@/shared/ui";
+import { Button, Switch as Toggle } from "@/shared/ui";
 import { qk } from "@/lib/query-keys";
 import { consentService, userService } from "@/lib/services";
 import type { ConsentResponse } from "@/lib/services/consent.service";
@@ -78,8 +78,14 @@ export default function PrivacySettings() {
     }
   }
 
+  // The API returns history newest-first. Keep the first record per type so a
+  // revoked consent is not overwritten by an older granted one.
   const consentsMap = new Map<string, ConsentResponse>();
-  data?.forEach((c) => consentsMap.set(c.consentType, c));
+  data?.forEach((c) => {
+    if (!consentsMap.has(c.consentType)) {
+      consentsMap.set(c.consentType, c);
+    }
+  });
 
   const termsConsent = consentsMap.get("TERMS_OF_SERVICE");
   const privacyConsent = consentsMap.get("PRIVACY_POLICY");
@@ -102,20 +108,20 @@ export default function PrivacySettings() {
 
   const consentBadge = (agreed: boolean) =>
     agreed ? (
-      <Badge variant="success" className="shrink-0 gap-1">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
         <Check size={12} />
         {t("privacy.agreed")}
-      </Badge>
+      </span>
     ) : (
-      <Badge className="shrink-0 gap-1">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
         <XCircle size={12} />
         {t("privacy.notAgreed")}
-      </Badge>
+      </span>
     );
 
   const header = (
-    <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5 border-b border-gray-100 pb-3.5">
-      <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand flex items-center justify-center shrink-0">
+    <h3 className="flex items-center gap-2.5 font-bold text-gray-950 text-base mb-5 border-b border-gray-300 pb-3.5">
+      <div className="w-8 h-8 rounded-lg text-brand flex items-center justify-center shrink-0">
         <Shield size={16} />
       </div>
       {t("privacy.title")}
@@ -136,7 +142,7 @@ export default function PrivacySettings() {
   return (
     <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-6 sm:p-7">
       {header}
-      <div className="divide-y divide-gray-100">
+      <div className="divide-y divide-gray-300">
         <div className="py-3.5 first:pt-0 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-gray-900">

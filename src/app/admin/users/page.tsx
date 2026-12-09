@@ -9,11 +9,17 @@ import {
   Loader2,
   Settings,
   Store,
-  Unlock,
   Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Badge, Button, FilterDropdown, Modal, Pagination } from "@/shared/ui";
+import {
+  Badge,
+  Button,
+  FilterDropdown,
+  Modal,
+  Pagination,
+  RowActionButton,
+} from "@/shared/ui";
 import {
   AdminEmpty,
   AdminHeader,
@@ -21,11 +27,14 @@ import {
   AdminSearch,
   AdminStats,
   AdminTable,
+  adminPrimaryClass,
   adminRow,
   adminTd,
+  adminOutlineClass,
 } from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { adminUserService } from "@/lib/services";
+import { useAuthStore } from "@/stores";
 import { useDebounce, useTranslation } from "@/hooks";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime } from "@/shared/lib/utils";
@@ -37,8 +46,6 @@ const statusOptions: Array<{ key: "" | UserStatus; labelKey: string }> = [
   { key: "", labelKey: "adminUsers.allStatuses" },
   { key: "ACTIVE", labelKey: "statuses.user.ACTIVE" },
   { key: "SUSPENDED", labelKey: "statuses.user.SUSPENDED" },
-  { key: "LOCKED", labelKey: "statuses.user.LOCKED" },
-  { key: "PENDING_DELETION", labelKey: "statuses.user.PENDING_DELETION" },
 ];
 
 const roleOptions: Array<{
@@ -85,6 +92,15 @@ const centerTh =
 function AdminUsersInner() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
+  const currentUser = useAuthStore((s) => s.user);
+  const currentRoleSet = useMemo(
+    () =>
+      new Set(
+        (currentUser?.roles ?? []).map((role) => role.replace(/^ROLE_/, "")),
+      ),
+    [currentUser?.roles],
+  );
+  const isSystemAdmin = currentRoleSet.has("SYSTEM_ADMIN");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState<"" | UserStatus>("");
@@ -122,6 +138,10 @@ function AdminUsersInner() {
   const roleCount = (role: string) =>
     adminUserService.list({ role, page: 0, size: 1 });
 
+  const { data: totalCount } = useQuery({
+    queryKey: ["admin-user-count", "ALL"],
+    queryFn: () => adminUserService.list({ page: 0, size: 1 }),
+  });
   const { data: buyerCount } = useQuery({
     queryKey: ["admin-user-count", "BUYER"],
     queryFn: () => roleCount("BUYER"),
@@ -165,6 +185,24 @@ function AdminUsersInner() {
     Array.from(userRoleSet)
       .sort((a, b) => a.localeCompare(b))
       .join(",");
+  const hasCsAdmin = selectedRoles.has("CS_ADMIN");
+  const hasSystemAdmin = selectedRoles.has("SYSTEM_ADMIN");
+  const hasStaffRole = hasCsAdmin || hasSystemAdmin;
+  const hasCustomerRole =
+    selectedRoles.has("BUYER") || selectedRoles.has("MERCHANT");
+  const roleConflict =
+    (hasStaffRole && hasCustomerRole) || (hasCsAdmin && hasSystemAdmin);
+  const isRoleLocked = (role: string) => {
+    if (selectedRoles.has(role)) return false;
+    if (role === "CS_ADMIN") return hasSystemAdmin || hasCustomerRole;
+    if (role === "SYSTEM_ADMIN") return hasCsAdmin || hasCustomerRole;
+    return hasStaffRole;
+  };
+  const targetIsStaff =
+    userRoleSet.has("CS_ADMIN") || userRoleSet.has("SYSTEM_ADMIN");
+  const targetIsSelf = detail?.userId === currentUser?.userId;
+  const canEditRoles = isSystemAdmin;
+  const canChangeStatus = !targetIsSelf && (isSystemAdmin || !targetIsStaff);
 
   function openDetail(userId: string) {
     setSelectedId(userId);
@@ -223,6 +261,10 @@ function AdminUsersInner() {
       toast.error(t("adminUserDetail.roleRequired"));
       return;
     }
+    if (roleConflict) {
+      toast.error(t("adminUserDetail.roleConflict"));
+      return;
+    }
     rolesMu.mutate(Array.from(selectedRoles));
   }
 
@@ -245,7 +287,13 @@ function AdminUsersInner() {
       <AdminHeader icon={Users} title={t("adminUsers.title")} />
 
       <AdminStats
+        columns="lg:grid-cols-5"
         stats={[
+          {
+            label: t("adminUsers.total"),
+            value: countOf(totalCount),
+            icon: Users,
+          },
           {
             label: t("account.roles.BUYER"),
             value: countOf(buyerCount),
@@ -320,7 +368,12 @@ function AdminUsersInner() {
           title={t("adminUsers.loadError")}
           description={getErrorMessage(error)}
           action={
-            <Button variant="outline" onClick={() => void refetch()}>
+            <Button
+              size="admin"
+              variant="outline"
+              className={adminOutlineClass}
+              onClick={() => void refetch()}
+            >
               {t("common.tryAgain")}
             </Button>
           }
@@ -335,7 +388,7 @@ function AdminUsersInner() {
         <>
           <AdminTable>
             <thead>
-              <tr className="border-b border-slate-600/60 bg-white/[0.03]">
+              <tr className="border-b border-slate-500/60 bg-white/[0.03]">
                 <th className={centerTh}>{t("adminUsers.user")}</th>
                 <th className={centerTh}>{t("adminUsers.roles")}</th>
                 <th className={centerTh}>{t("common.status")}</th>
@@ -353,8 +406,8 @@ function AdminUsersInner() {
                       {user.email ?? "—"}
                     </p>
                   </td>
-                  <td className={`${adminTd} text-center`}>
-                    <div className="flex flex-wrap justify-center gap-1">
+                  <td className={`${adminTd} text-left`}>
+                    <div className="flex flex-wrap justify-start gap-1">
                       {user.roles.map((role) => (
                         <AdminPill
                           key={role}
@@ -381,14 +434,11 @@ function AdminUsersInner() {
                     </span>
                   </td>
                   <td className={`${adminTd} text-center`}>
-                    <button
-                      type="button"
+                    <RowActionButton
+                      icon={Eye}
+                      label={t("common.view")}
                       onClick={() => openDetail(user.userId)}
-                      aria-label={t("common.view")}
-                      className="inline-flex cursor-pointer items-center justify-center rounded-lg p-2 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-                    >
-                      <Eye size={16} />
-                    </button>
+                    />
                   </td>
                 </tr>
               ))}
@@ -403,190 +453,210 @@ function AdminUsersInner() {
         </>
       )}
 
-      <Modal
-        isOpen={selectedId !== null}
-        onClose={() => setSelectedId(null)}
-        title={t("adminUserDetail.title")}
-        size="full"
-      >
-        {detailLoading || !detail ? (
-          <div className="flex justify-center py-10">
-            <Loader2 className="animate-spin text-purple-600" size={26} />
-          </div>
-        ) : (
-          <div className="max-h-[80vh] space-y-6 overflow-y-auto pr-2">
-            <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <p className="text-gray-500">{t("adminUsers.user")}</p>
-                <p className="font-medium text-gray-900">
-                  {detail.displayName ?? detail.username ?? "—"}
-                </p>
-                {detail.username && (
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    @{detail.username}
+      {selectedId !== null && (
+        <Modal
+          isOpen
+          onClose={() => setSelectedId(null)}
+          title={t("adminUserDetail.title")}
+          size="full"
+        >
+          {detailLoading || !detail ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="animate-spin text-purple-600" size={26} />
+            </div>
+          ) : (
+            <div className="max-h-[80vh] space-y-6 overflow-y-auto pr-2">
+              <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="text-gray-500">{t("adminUsers.user")}</p>
+                  <p className="font-medium text-gray-900">
+                    {detail.displayName ?? detail.username ?? "—"}
+                  </p>
+                  {detail.username && (
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      @{detail.username}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-gray-500">Email</p>
+                  <p className="break-all font-medium text-gray-900">
+                    {detail.email ?? "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("common.phone")}</p>
+                  <p className="font-medium text-gray-900">
+                    {detail.phone ?? "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("common.createdAt")}</p>
+                  <p className="font-medium text-gray-900">
+                    {formatDateTime(detail.createdAt, locale)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-500">{t("common.status")}</p>
+                  <Badge
+                    variant={statusBadge[detail.status]}
+                    className="!mt-1 !rounded-full !px-3 !py-1 !text-xs"
+                  >
+                    {t(statusLabelKey[detail.status])}
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-gray-500">User ID</p>
+                  <p className="break-all text-sm text-gray-900">
+                    {detail.userId}
+                  </p>
+                </div>
+                <div className={canEditRoles ? "sm:col-span-2" : undefined}>
+                  <p className="text-gray-500">{t("adminUsers.roles")}</p>
+                  {canEditRoles ? (
+                    <>
+                      <div className="mt-1 flex flex-col gap-1.5">
+                        {ALL_ROLES.map((role) => {
+                          const checked = selectedRoles.has(role);
+                          const locked = isRoleLocked(role);
+                          return (
+                            <label
+                              key={role}
+                              className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                                locked
+                                  ? "cursor-not-allowed border-gray-300 opacity-60"
+                                  : "cursor-pointer border-gray-400 hover:bg-gray-50"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={locked}
+                                onChange={() => toggleRole(role)}
+                                className="h-4 w-4 rounded border-gray-300 accent-purple-600 disabled:cursor-not-allowed"
+                              />
+                              <span className="text-sm text-gray-900">
+                                {t(`account.roles.${role}`)}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <p
+                        className={`mt-2 text-xs ${roleConflict ? "text-red-500" : "text-gray-500"}`}
+                      >
+                        {t("adminUserDetail.roleConflict")}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="font-medium text-gray-900">
+                      {detail.roles.map((role) => roleLabel(role)).join(", ")}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-300 pt-4">
+                {canEditRoles && (
+                  <Button
+                    size="admin"
+                    onClick={saveRoles}
+                    disabled={!rolesChanged || roleConflict}
+                    loading={rolesMu.isPending}
+                    className={adminPrimaryClass}
+                  >
+                    {t("adminUserDetail.saveRoles")}
+                  </Button>
+                )}
+                {canChangeStatus ? (
+                  <>
+                    {detail.status === "LOCKED" && (
+                      <Button
+                        size="admin"
+                        variant="success"
+                        loading={unlockMu.isPending}
+                        onClick={() => unlockMu.mutate()}
+                      >
+                        {t("adminUsers.unlock")}
+                      </Button>
+                    )}
+                    {detail.status !== "ACTIVE" && (
+                      <Button
+                        size="admin"
+                        variant="success"
+                        onClick={() => {
+                          setStatusReason("");
+                          setStatusModal("ACTIVE");
+                        }}
+                      >
+                        {t("statuses.user.ACTIVE")}
+                      </Button>
+                    )}
+                    {detail.status !== "SUSPENDED" && (
+                      <Button
+                        size="admin"
+                        variant="danger"
+                        onClick={() => {
+                          setStatusReason("");
+                          setStatusModal("SUSPENDED");
+                        }}
+                      >
+                        {t("statuses.user.SUSPENDED")}
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <p className="mr-auto text-xs text-slate-400">
+                    {targetIsSelf
+                      ? t("adminUserDetail.selfProtected")
+                      : t("adminUserDetail.staffProtected")}
                   </p>
                 )}
               </div>
-              <div>
-                <p className="text-gray-500">Email</p>
-                <p className="break-all font-medium text-gray-900">
-                  {detail.email ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("common.phone")}</p>
-                <p className="font-medium text-gray-900">
-                  {detail.phone ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("common.createdAt")}</p>
-                <p className="font-medium text-gray-900">
-                  {formatDateTime(detail.createdAt, locale)}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-500">{t("common.status")}</p>
-                <Badge
-                  variant={statusBadge[detail.status]}
-                  className="!mt-1 !rounded-full !px-3 !py-1 !text-xs"
-                >
-                  {t(statusLabelKey[detail.status])}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-gray-500">User ID</p>
-                <p className="break-all font-mono text-xs text-gray-900">
-                  {detail.userId}
-                </p>
-              </div>
             </div>
+          )}
+        </Modal>
+      )}
 
-            <div className="border-t border-gray-300 pt-4">
-              <h3 className="mb-3 font-semibold text-gray-900">
-                {t("adminUsers.roles")}
-              </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {ALL_ROLES.map((role) => {
-                  const checked = selectedRoles.has(role);
-                  return (
-                    <label
-                      key={role}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg p-2 transition-colors hover:bg-gray-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleRole(role)}
-                        className="h-4 w-4 rounded border-gray-300 accent-purple-600"
-                      />
-                      <span className="text-sm text-gray-900">
-                        {t(`account.roles.${role}`)}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              <div className="mt-3 flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={saveRoles}
-                  disabled={!rolesChanged}
-                  loading={rolesMu.isPending}
-                >
-                  {t("adminUserDetail.saveRoles")}
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-300 pt-4">
-              {detail.status === "LOCKED" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={unlockMu.isPending}
-                  onClick={() => unlockMu.mutate()}
-                >
-                  <Unlock size={14} className="mr-1" />
-                  {t("adminUsers.unlock")}
-                </Button>
-              )}
-              {detail.status !== "ACTIVE" && (
-                <Button
-                  size="sm"
-                  className="bg-emerald-600 text-white hover:bg-emerald-500"
-                  onClick={() => {
-                    setStatusReason("");
-                    setStatusModal("ACTIVE");
-                  }}
-                >
-                  {t("statuses.user.ACTIVE")}
-                </Button>
-              )}
-              {detail.status !== "SUSPENDED" && (
-                <Button
-                  size="sm"
-                  className="bg-amber-500 text-white hover:bg-amber-600"
-                  onClick={() => {
-                    setStatusReason("");
-                    setStatusModal("SUSPENDED");
-                  }}
-                >
-                  {t("statuses.user.SUSPENDED")}
-                </Button>
-              )}
-              {detail.status !== "PENDING_DELETION" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-rose-300 text-rose-600 hover:bg-rose-50"
-                  onClick={() => {
-                    setStatusReason("");
-                    setStatusModal("PENDING_DELETION");
-                  }}
-                >
-                  {t("statuses.user.PENDING_DELETION")}
-                </Button>
-              )}
-              <Button variant="outline" onClick={() => setSelectedId(null)}>
-                {t("common.close")}
+      {statusModal !== null && (
+        <Modal
+          isOpen
+          onClose={() => setStatusModal(null)}
+          title={t("adminUserDetail.changeStatus", {
+            status: statusModal ? t(statusLabelKey[statusModal]) : "",
+          })}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              {t("adminUserDetail.reasonHelp")}
+            </p>
+            <textarea
+              value={statusReason}
+              onChange={(e) => setStatusReason(e.target.value)}
+              rows={3}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                size="admin"
+                variant="outline"
+                onClick={() => setStatusModal(null)}
+                disabled={statusMu.isPending}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                size="admin"
+                variant={statusModal === "SUSPENDED" ? "danger" : "success"}
+                onClick={submitStatus}
+                loading={statusMu.isPending}
+              >
+                {t("common.confirm")}
               </Button>
             </div>
           </div>
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={statusModal !== null}
-        onClose={() => setStatusModal(null)}
-        title={t("adminUserDetail.changeStatus", {
-          status: statusModal ? t(statusLabelKey[statusModal]) : "",
-        })}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            {t("adminUserDetail.reasonHelp")}
-          </p>
-          <textarea
-            value={statusReason}
-            onChange={(e) => setStatusReason(e.target.value)}
-            rows={3}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setStatusModal(null)}
-              disabled={statusMu.isPending}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button onClick={submitStatus} loading={statusMu.isPending}>
-              {t("common.confirm")}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
     </div>
   );
 }

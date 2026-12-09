@@ -54,6 +54,30 @@ export const inventoryService = {
     );
   },
 
+  adminStats() {
+    return api.get<InventoryStats>("/inventory/items/admin/stats");
+  },
+
+  adminList(
+    params: {
+      merchantId?: string;
+      search?: string;
+      stockStatus?: "low" | "locked";
+      page?: number;
+      size?: number;
+    } = {},
+  ) {
+    return api.page<InventoryItem>("/inventory/items/admin", {
+      query: {
+        merchantId: params.merchantId || undefined,
+        search: params.search,
+        stockStatus: params.stockStatus,
+        page: params.page ?? 0,
+        size: params.size ?? 30,
+      },
+    });
+  },
+
   listLowStock(page = 0, size = 50): Promise<PageResult<InventoryItem>> {
     return api.page<InventoryItem>("/inventory/items/admin/low-stock", {
       query: { page, size },
@@ -168,6 +192,24 @@ export const stockTransferService = {
 };
 
 export const stockReservationService = {
+  list(
+    params: {
+      status?: string;
+      search?: string;
+      page?: number;
+      size?: number;
+    } = {},
+  ) {
+    return api.page<Reservation>("/inventory/reservations", {
+      query: {
+        status: params.status || undefined,
+        search: params.search || undefined,
+        page: params.page ?? 0,
+        size: params.size ?? 20,
+      },
+    });
+  },
+
   reserve(body: {
     skuId: string;
     warehouseId: string;

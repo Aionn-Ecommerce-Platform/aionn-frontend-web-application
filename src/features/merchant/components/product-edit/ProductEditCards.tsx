@@ -4,7 +4,7 @@ import { AppImage } from "@/shared/ui";
 
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
-import { Button, Input, Modal } from "@/shared/ui";
+import { Button, Input, Modal, Select } from "@/shared/ui";
 import { useTranslation } from "@/hooks";
 import { isVideoUrl, MEDIA_LIMITS } from "@/shared/lib/media";
 import { formatCurrency } from "@/shared/lib/utils";
@@ -167,8 +167,7 @@ export function ProductImagesCard({
 }
 
 interface VariantDraft {
-  attribute: string;
-  value: string;
+  attributes: { attribute: string; value: string }[];
   price: string;
   weightGram: string;
   lengthCm: string;
@@ -187,6 +186,25 @@ interface VariantsCardProps {
   embedded?: boolean;
 }
 
+const ATTRIBUTE_OPTIONS = [
+  { value: "color", labelKey: "merchant.productEdit.attrColor" },
+  { value: "size", labelKey: "merchant.productEdit.attrSize" },
+  { value: "storage", labelKey: "merchant.productEdit.attrStorage" },
+  { value: "material", labelKey: "merchant.productEdit.attrMaterial" },
+];
+
+const ATTRIBUTE_LABEL_KEYS: Record<string, string> = Object.fromEntries(
+  ATTRIBUTE_OPTIONS.map((option) => [option.value, option.labelKey]),
+);
+
+function attributeLabel(key: string, t: (key: string) => string) {
+  const labelKey = ATTRIBUTE_LABEL_KEYS[key];
+  if (labelKey) return t(labelKey);
+  return key
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function VariantsCard(props: VariantsCardProps) {
   const { t } = useTranslation();
   const [addOpen, setAddOpen] = useState(false);
@@ -199,6 +217,37 @@ export function VariantsCard(props: VariantsCardProps) {
   async function handleAdd() {
     const added = await props.onAdd();
     if (added) setAddOpen(false);
+  }
+
+  const draftAttributes = props.draft.attributes?.length
+    ? props.draft.attributes
+    : [{ attribute: "color", value: "" }];
+
+  function updateAttribute(
+    index: number,
+    patch: Partial<{ attribute: string; value: string }>,
+  ) {
+    props.onDraft({
+      ...props.draft,
+      attributes: draftAttributes.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, ...patch } : row,
+      ),
+    });
+  }
+
+  function addAttribute() {
+    props.onDraft({
+      ...props.draft,
+      attributes: [...draftAttributes, { attribute: "color", value: "" }],
+    });
+  }
+
+  function removeAttribute(index: number) {
+    if (draftAttributes.length <= 1) return;
+    props.onDraft({
+      ...props.draft,
+      attributes: draftAttributes.filter((_, rowIndex) => rowIndex !== index),
+    });
   }
 
   return (
@@ -247,16 +296,26 @@ export function VariantsCard(props: VariantsCardProps) {
                 <ul className="min-w-0 flex-1 list-disc space-y-1 pl-5 text-sm text-gray-700 marker:text-gray-500">
                   {Object.entries(variant.attributeValues).map(
                     ([key, item]) => (
-                      <li key={key} className="font-medium text-gray-900">
-                        {key}: {item}
+                      <li key={key}>
+                        <span className="font-semibold text-gray-900">
+                          {attributeLabel(key, t)}:
+                        </span>{" "}
+                        <span className="font-normal text-gray-700">
+                          {item}
+                        </span>
                       </li>
                     ),
                   )}
                   {variant.weightGram != null ? (
                     <li>
-                      {t("merchant.productEdit.weightSummary", {
-                        value: variant.weightGram,
-                      })}
+                      <span className="font-semibold text-gray-900">
+                        {t("merchant.productEdit.weightLabel")}:
+                      </span>{" "}
+                      <span className="font-normal text-gray-700">
+                        {t("merchant.productEdit.weightValue", {
+                          value: variant.weightGram,
+                        })}
+                      </span>
                     </li>
                   ) : (
                     <li className="text-amber-600">
@@ -265,18 +324,24 @@ export function VariantsCard(props: VariantsCardProps) {
                   )}
                   {hasDimensions && (
                     <li>
-                      {t("merchant.productEdit.parcelSummary", {
-                        length,
-                        width,
-                        height,
-                      })}
+                      <span className="font-semibold text-gray-900">
+                        {t("merchant.productEdit.dimensionsLabel")}:
+                      </span>{" "}
+                      <span className="font-normal text-gray-700">
+                        {t("merchant.productEdit.dimensionsValue", {
+                          length,
+                          width,
+                          height,
+                        })}
+                      </span>
                     </li>
                   )}
-                  <li>
-                    {t("merchant.productEdit.price")}:{" "}
-                    {formatCurrency(variant.price, variant.currency)}
-                  </li>
                 </ul>
+                <div className="shrink-0 text-right">
+                  <p className="whitespace-nowrap text-sm font-bold text-gray-950">
+                    {formatCurrency(variant.price, variant.currency)}
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => props.onRemove(variant.skuId)}
@@ -303,39 +368,57 @@ export function VariantsCard(props: VariantsCardProps) {
         size="lg"
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
+          <div className="sm:col-span-2">
+            <p className="mb-2 text-sm font-medium text-gray-700">
               {t("merchant.productEdit.attribute")}
-            </label>
-            <select
-              value={props.draft.attribute}
-              onChange={(event) =>
-                props.onDraft({
-                  ...props.draft,
-                  attribute: event.target.value,
-                })
-              }
-              className="w-full rounded-lg border border-gray-400 px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            </p>
+            <div className="space-y-2">
+              {draftAttributes.map((row, index) => (
+                <div
+                  key={index}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                >
+                  <Select
+                    className="w-full sm:w-44 sm:shrink-0"
+                    value={row.attribute}
+                    onChange={(value) =>
+                      updateAttribute(index, { attribute: value })
+                    }
+                    options={ATTRIBUTE_OPTIONS.map((option) => ({
+                      value: option.value,
+                      label: t(option.labelKey),
+                    }))}
+                  />
+                  <Input
+                    value={row.value}
+                    onChange={(event) =>
+                      updateAttribute(index, { value: event.target.value })
+                    }
+                    placeholder={t("merchant.productEdit.valuePlaceholder")}
+                    className="flex-1"
+                  />
+                  {draftAttributes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeAttribute(index)}
+                      aria-label={t("merchant.productEdit.removeAttribute")}
+                      className="shrink-0 cursor-pointer self-end rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-rose-600 sm:self-auto"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={addAttribute}
+              className="mt-2 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand transition-colors hover:text-brand-strong"
             >
-              <option value="color">
-                {t("merchant.productEdit.attrColor")}
-              </option>
-              <option value="size">{t("merchant.productEdit.attrSize")}</option>
-              <option value="storage">
-                {t("merchant.productEdit.attrStorage")}
-              </option>
-              <option value="material">
-                {t("merchant.productEdit.attrMaterial")}
-              </option>
-            </select>
+              <Plus size={14} />
+              {t("merchant.productEdit.addAttribute")}
+            </button>
           </div>
-          <Input
-            label={t("merchant.productEdit.value")}
-            value={props.draft.value}
-            onChange={(event) =>
-              props.onDraft({ ...props.draft, value: event.target.value })
-            }
-          />
           <Input
             label={t("merchant.productEdit.price")}
             type="number"

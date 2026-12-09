@@ -119,33 +119,9 @@ export default function Footer() {
 
           <div>
             <h4 className="text-white font-semibold mb-4">
-              {t("footer.supportTitle")}
+              {t("footer.policiesTitle")}
             </h4>
             <ul className="space-y-2 text-sm">
-              <li>
-                <Link
-                  href="/help"
-                  className="hover:text-white transition-colors"
-                >
-                  {t("footer.helpCenter")}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/policy/returns"
-                  className="hover:text-white transition-colors"
-                >
-                  {t("footer.returnsPolicy")}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/contact"
-                  className="hover:text-white transition-colors"
-                >
-                  {t("footer.contact")}
-                </Link>
-              </li>
               <li>
                 <Link
                   href="/terms"

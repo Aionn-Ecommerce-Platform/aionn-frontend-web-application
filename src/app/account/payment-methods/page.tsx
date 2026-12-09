@@ -340,7 +340,7 @@ function formatCardBrand(provider: string) {
 
 export default function PaymentMethodsPage() {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={["BUYER"]}>
       <PaymentMethodsInner />
     </AuthGuard>
   );

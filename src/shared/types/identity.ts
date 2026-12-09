@@ -81,7 +81,6 @@ export interface KycProfile {
   status: KycStatus;
   provider: string | null;
   providerApplicantId: string | null;
-  providerLevelName: string | null;
   providerReviewStatus: string | null;
   reviewerId: string | null;
   reviewNote: string | null;
@@ -89,14 +88,15 @@ export interface KycProfile {
   rejectReason: string | null;
   submittedAt: string | null;
   approvedAt: string | null;
+  providerFaceMatchScore: number | null;
+  providerDeclinedCodes: string | null;
 }
 
 export interface KycVerificationSession {
   kycId: string;
   provider: string;
-  providerApplicantId: string;
-  levelName: string;
-  sdkAccessToken: string;
+  reference: string;
+  verificationUrl: string;
   expiresInSeconds: number;
   sandbox: boolean;
 }

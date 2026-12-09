@@ -75,10 +75,7 @@ const adminRoutes = [
   "/admin/promotions/campaigns",
   "/admin/promotions/flash-sales",
   "/admin/promotions/banners",
-  "/admin/notifications/templates",
-  "/admin/notifications/providers",
   "/admin/notifications/dispatch",
-  "/admin/shipping/rates",
 ];
 
 async function expectRouteShell(

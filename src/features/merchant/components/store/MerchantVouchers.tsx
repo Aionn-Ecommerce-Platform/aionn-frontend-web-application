@@ -86,7 +86,7 @@ export default function MerchantVouchers({
             <div
               className={`flex w-full shrink-0 flex-col items-center justify-center p-4 text-center text-white sm:w-36 ${stubGradient}`}
             >
-              <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-full bg-white/20 shadow-inner backdrop-blur-xs">
+              <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-xs">
                 <ScopeIcon size={20} className="text-white drop-shadow-xs" />
               </div>
               <span className="text-[10px] font-black uppercase tracking-wider text-white/90 drop-shadow-xs">
