@@ -181,7 +181,7 @@ export default function CategoriesView() {
                                   />
                                 </div>
                               ) : (
-                                <div className="flex h-13 w-13 items-center justify-center rounded-full bg-gray-50 text-gray-600 transition-colors group-hover:bg-gray-100 sm:h-15 sm:w-15">
+                                <div className="flex h-13 w-13 items-center justify-center rounded-full text-gray-600 transition-colors sm:h-15 sm:w-15">
                                   <Layers size={24} strokeWidth={1.75} />
                                 </div>
                               )}
