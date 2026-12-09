@@ -22,91 +22,31 @@ interface VarRow {
 }
 
 const EVENT_TYPES = [
-  {
-    value: "ordering.order-confirmed",
-    labelKey: "adminNotificationDispatch.eventTypes.orderConfirmed",
-  },
-  {
-    value: "ordering.order-shipped",
-    labelKey: "adminNotificationDispatch.eventTypes.orderShipped",
-  },
-  {
-    value: "ordering.order-delivered",
-    labelKey: "adminNotificationDispatch.eventTypes.orderDelivered",
-  },
-  {
-    value: "ordering.order-cancelled",
-    labelKey: "adminNotificationDispatch.eventTypes.orderCancelled",
-  },
-  {
-    value: "payment.payment-succeeded",
-    labelKey: "adminNotificationDispatch.eventTypes.paymentSucceeded",
-  },
-  {
-    value: "payment.payment-failed",
-    labelKey: "adminNotificationDispatch.eventTypes.paymentFailed",
-  },
-  {
-    value: "shipping.delivery-failed",
-    labelKey: "adminNotificationDispatch.eventTypes.deliveryFailed",
-  },
-  {
-    value: "shipping.returned",
-    labelKey: "adminNotificationDispatch.eventTypes.shippingReturned",
-  },
-  {
-    value: "inventory.safety-stock-breached",
-    labelKey: "adminNotificationDispatch.eventTypes.safetyStockBreached",
-  },
-  {
-    value: "catalog.product-back-in-stock",
-    labelKey: "adminNotificationDispatch.eventTypes.productBackInStock",
-  },
-  {
-    value: "catalog.merchant-follower-update",
-    labelKey: "adminNotificationDispatch.eventTypes.merchantFollowerUpdate",
-  },
-  {
-    value: "chat.message-received",
-    labelKey: "adminNotificationDispatch.eventTypes.messageReceived",
-  },
-  {
-    value: "identity.registration-otp",
-    labelKey: "adminNotificationDispatch.eventTypes.registrationOtp",
-  },
-  {
-    value: "identity.email-otp",
-    labelKey: "adminNotificationDispatch.eventTypes.emailOtp",
-  },
-  {
-    value: "identity.phone-otp",
-    labelKey: "adminNotificationDispatch.eventTypes.phoneOtp",
-  },
-  {
-    value: "identity.password-reset-requested",
-    labelKey: "adminNotificationDispatch.eventTypes.passwordResetRequested",
-  },
-  {
-    value: "identity.password-changed",
-    labelKey: "adminNotificationDispatch.eventTypes.passwordChanged",
-  },
-  {
-    value: "identity.email-changed",
-    labelKey: "adminNotificationDispatch.eventTypes.emailChanged",
-  },
-  {
-    value: "identity.phone-changed",
-    labelKey: "adminNotificationDispatch.eventTypes.phoneChanged",
-  },
-  {
-    value: "system.announcement",
-    labelKey: "adminNotificationDispatch.eventTypes.systemAnnouncement",
-  },
-  {
-    value: "system.maintenance",
-    labelKey: "adminNotificationDispatch.eventTypes.systemMaintenance",
-  },
-];
+  ["ordering.order-confirmed", "orderConfirmed"],
+  ["ordering.order-shipped", "orderShipped"],
+  ["ordering.order-delivered", "orderDelivered"],
+  ["ordering.order-cancelled", "orderCancelled"],
+  ["payment.payment-succeeded", "paymentSucceeded"],
+  ["payment.payment-failed", "paymentFailed"],
+  ["shipping.delivery-failed", "deliveryFailed"],
+  ["shipping.returned", "shippingReturned"],
+  ["inventory.safety-stock-breached", "safetyStockBreached"],
+  ["catalog.product-back-in-stock", "productBackInStock"],
+  ["catalog.merchant-follower-update", "merchantFollowerUpdate"],
+  ["chat.message-received", "messageReceived"],
+  ["identity.registration-otp", "registrationOtp"],
+  ["identity.email-otp", "emailOtp"],
+  ["identity.phone-otp", "phoneOtp"],
+  ["identity.password-reset-requested", "passwordResetRequested"],
+  ["identity.password-changed", "passwordChanged"],
+  ["identity.email-changed", "emailChanged"],
+  ["identity.phone-changed", "phoneChanged"],
+  ["system.announcement", "systemAnnouncement"],
+  ["system.maintenance", "systemMaintenance"],
+].map(([value, key]) => ({
+  value,
+  labelKey: `adminNotificationDispatch.eventTypes.${key}`,
+}));
 
 function categoryForEvent(eventType: string) {
   if (eventType.startsWith("ordering.")) return "ORDER";
