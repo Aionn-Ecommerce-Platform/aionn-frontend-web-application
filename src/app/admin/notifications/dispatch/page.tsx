@@ -21,7 +21,7 @@ interface VarRow {
   value: string;
 }
 
-const EVENT_TYPES = [
+const EVENT_TYPES = ([
   ["ordering.order-confirmed", "orderConfirmed"],
   ["ordering.order-shipped", "orderShipped"],
   ["ordering.order-delivered", "orderDelivered"],
@@ -43,7 +43,7 @@ const EVENT_TYPES = [
   ["identity.phone-changed", "phoneChanged"],
   ["system.announcement", "systemAnnouncement"],
   ["system.maintenance", "systemMaintenance"],
-].map(([value, key]) => ({
+] as const).map(([value, key]) => ({
   value,
   labelKey: `adminNotificationDispatch.eventTypes.${key}`,
 }));
