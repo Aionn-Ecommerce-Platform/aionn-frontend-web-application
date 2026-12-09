@@ -1,19 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   FolderTree,
-  Plus,
   Edit2,
   Trash2,
   ChevronRight,
   ChevronDown,
   Loader2,
   Move,
+  Tags,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Modal, Input, ConfirmDialog } from "@/shared/ui";
-import { AdminEmpty, AdminHeader, AdminPill } from "@/features/admin";
+import { Button, Modal, Input, Select, ConfirmDialog } from "@/shared/ui";
+import {
+  AdminEmpty,
+  AdminHeader,
+  AdminPill,
+  adminPrimaryClass,
+} from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
@@ -23,12 +28,68 @@ import type { CategoryTreeNode } from "@/types";
 import { useAuthStore } from "@/stores/auth.store";
 import { useTranslation } from "@/hooks";
 import { hasRole } from "@/shared/lib/role-utils";
+import { CategoryAttributesModal } from "@/features/admin/components/categories/CategoryAttributesModal";
 
 interface CategoryFormData {
   name: string;
-  slug: string;
-  iconUrl: string;
+  nameEn: string;
   parentId: string | null;
+  active: boolean;
+}
+
+function toSlug(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}
+
+interface CategoryOption {
+  id: string;
+  name: string;
+  level: number;
+}
+
+function flattenCategoryTree(
+  nodes: CategoryTreeNode[],
+  level = 0,
+  options: CategoryOption[] = [],
+): CategoryOption[] {
+  for (const node of nodes) {
+    options.push({
+      id: node.category.categoryId,
+      name: node.category.name,
+      level,
+    });
+    flattenCategoryTree(node.children ?? [], level + 1, options);
+  }
+  return options;
+}
+
+function findCategoryNode(
+  nodes: CategoryTreeNode[],
+  categoryId: string,
+): CategoryTreeNode | null {
+  for (const node of nodes) {
+    if (node.category.categoryId === categoryId) return node;
+    const found = findCategoryNode(node.children ?? [], categoryId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function collectCategoryIds(node: CategoryTreeNode, ids: string[] = []) {
+  ids.push(node.category.categoryId);
+  for (const child of node.children ?? []) {
+    collectCategoryIds(child, ids);
+  }
+  return ids;
 }
 
 function CategoryTreeItem({
@@ -37,6 +98,7 @@ function CategoryTreeItem({
   onEdit,
   onDelete,
   onMove,
+  onAttributes,
   canDelete,
 }: {
   node: CategoryTreeNode;
@@ -44,16 +106,23 @@ function CategoryTreeItem({
   onEdit: (cat: CategoryTreeNode["category"]) => void;
   onDelete: (id: string) => void;
   onMove: (cat: CategoryTreeNode["category"]) => void;
+  onAttributes: (cat: CategoryTreeNode["category"]) => void;
   canDelete: boolean;
 }) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(level < 2);
+  const { t, locale } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const hasChildren = node.children && node.children.length > 0;
+  const englishName =
+    node.category.translations?.["en-US"] ?? node.category.translations?.en;
+  const primaryName =
+    locale === "en" && englishName ? englishName : node.category.name;
+  const secondaryName = locale === "en" ? node.category.name : englishName;
 
   return (
     <div>
       <div
-        className={`group flex items-center justify-between rounded-xl p-3 transition-colors hover:bg-white/[0.05] ${level > 0 ? "ml-6" : ""}`}
+        style={{ marginLeft: level * 24 }}
+        className="group flex items-center justify-between rounded-xl p-3 transition-colors hover:bg-white/[0.05]"
       >
         <div className="flex flex-1 items-center gap-2">
           {hasChildren ? (
@@ -71,10 +140,10 @@ function CategoryTreeItem({
             <div className="w-6" />
           )}
           <FolderTree size={16} className="text-purple-300" />
-          <span className="text-sm font-medium text-white">
-            {node.category.name}
-          </span>
-          <span className="text-xs text-slate-400">({node.category.slug})</span>
+          <span className="text-sm font-medium text-white">{primaryName}</span>
+          {secondaryName && (
+            <span className="text-xs text-slate-400">{secondaryName}</span>
+          )}
           {!node.category.active && (
             <AdminPill tone="warning" className="text-xs">
               {t("common.inactive")}
@@ -82,6 +151,17 @@ function CategoryTreeItem({
           )}
         </div>
         <div className="flex items-center gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+          {canDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onAttributes(node.category)}
+              title={t("adminCategories.attributes")}
+              aria-label={t("adminCategories.attributes")}
+            >
+              <Tags size={14} className="text-sky-300" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -119,6 +199,7 @@ function CategoryTreeItem({
               onEdit={onEdit}
               onDelete={onDelete}
               onMove={onMove}
+              onAttributes={onAttributes}
               canDelete={canDelete}
             />
           ))}
@@ -135,23 +216,40 @@ function AdminCategoriesInner() {
   const qc = useQueryClient();
   const { data: tree, isLoading: loading } = useQuery({
     queryKey: qk.categoriesTree,
-    queryFn: () => categoryService.tree(),
+    queryFn: () => categoryService.treeAdmin(),
   });
   const refetch = () => qc.invalidateQueries({ queryKey: qk.categoriesTree });
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [formData, setFormData] = useState<CategoryFormData>({
     name: "",
-    slug: "",
-    iconUrl: "",
+    nameEn: "",
     parentId: null,
+    active: true,
   });
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<
     CategoryTreeNode["category"] | null
   >(null);
+  const [attributesTarget, setAttributesTarget] = useState<
+    CategoryTreeNode["category"] | null
+  >(null);
   const [newParentId, setNewParentId] = useState("");
+
+  const moveOptions = useMemo(() => {
+    if (!tree || !moveTarget) return [];
+    const node = findCategoryNode(tree, moveTarget.categoryId);
+    const blocked = new Set(
+      node ? collectCategoryIds(node) : [moveTarget.categoryId],
+    );
+    return flattenCategoryTree(tree).filter(
+      (option) => !blocked.has(option.id),
+    );
+  }, [tree, moveTarget]);
+  const moveUnchanged = moveTarget
+    ? newParentId === (moveTarget.parentId ?? "")
+    : true;
 
   async function handleMove() {
     if (!moveTarget) return;
@@ -171,9 +269,14 @@ function AdminCategoriesInner() {
     }
   }
 
+  function handleOpenMove(cat: CategoryTreeNode["category"]) {
+    setMoveTarget(cat);
+    setNewParentId(cat.parentId ?? "");
+  }
+
   function handleCreate() {
     setEditing(null);
-    setFormData({ name: "", slug: "", iconUrl: "", parentId: null });
+    setFormData({ name: "", nameEn: "", parentId: null, active: true });
     setModalOpen(true);
   }
 
@@ -181,9 +284,9 @@ function AdminCategoriesInner() {
     setEditing(cat.categoryId);
     setFormData({
       name: cat.name,
-      slug: cat.slug,
-      iconUrl: cat.iconUrl || "",
+      nameEn: cat.translations?.["en-US"] ?? cat.translations?.en ?? "",
       parentId: cat.parentId,
+      active: cat.active,
     });
     setModalOpen(true);
   }
@@ -194,14 +297,13 @@ function AdminCategoriesInner() {
       if (editing) {
         await categoryService.update(editing, {
           name: formData.name,
-          iconUrl: formData.iconUrl || undefined,
-          active: true,
+          active: formData.active,
+          translations: { "en-US": formData.nameEn.trim() },
         });
         toast.success(t("adminCategories.updateSuccess"));
       } else {
         await categoryService.create({
           name: formData.name,
-          slug: formData.slug,
           parentId: formData.parentId || undefined,
         });
         toast.success(t("adminCategories.createSuccess"));
@@ -236,8 +338,11 @@ function AdminCategoriesInner() {
         title={t("adminCategories.title")}
         actions={
           canManageCategoryStructure ? (
-            <Button onClick={handleCreate}>
-              <Plus size={16} className="mr-2" />
+            <Button
+              size="admin"
+              className={adminPrimaryClass}
+              onClick={handleCreate}
+            >
               {t("adminCategories.create")}
             </Button>
           ) : undefined
@@ -245,18 +350,19 @@ function AdminCategoriesInner() {
       />
 
       {loading ? (
-        <div className="flex justify-center rounded-2xl border border-slate-600/60 bg-white/[0.04] p-12">
+        <div className="flex justify-center rounded-2xl border border-gray-500 bg-white/[0.04] p-12">
           <Loader2 className="animate-spin text-purple-300" size={28} />
         </div>
       ) : tree && tree.length > 0 ? (
-        <div className="rounded-2xl border border-slate-600/60 bg-white/[0.04] p-4">
+        <div className="rounded-2xl border border-gray-500 bg-white/[0.04] p-4">
           {tree.map((node) => (
             <CategoryTreeItem
               key={node.category.categoryId}
               node={node}
               onEdit={handleEdit}
               onDelete={setDeleteId}
-              onMove={setMoveTarget}
+              onMove={handleOpenMove}
+              onAttributes={setAttributesTarget}
               canDelete={canManageCategoryStructure}
             />
           ))}
@@ -268,7 +374,11 @@ function AdminCategoriesInner() {
           description={t("adminCategories.emptyDescription")}
           action={
             canManageCategoryStructure ? (
-              <Button onClick={handleCreate}>
+              <Button
+                size="admin"
+                className={adminPrimaryClass}
+                onClick={handleCreate}
+              >
                 {t("adminCategories.create")}
               </Button>
             ) : undefined
@@ -286,43 +396,55 @@ function AdminCategoriesInner() {
       >
         <div className="space-y-4">
           <Input
-            label={t("adminCategories.name")}
+            label={t("adminCategories.nameVi")}
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             placeholder={t("adminCategories.namePlaceholder")}
           />
-          <Input
-            label="Slug (URL)"
-            value={formData.slug}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                slug: e.target.value.toLowerCase().replace(/\s+/g, "-"),
-              })
-            }
-            placeholder="vi-du-dien-thoai"
-          />
-          <Input
-            label="Icon URL"
-            value={formData.iconUrl}
-            onChange={(e) =>
-              setFormData({ ...formData, iconUrl: e.target.value })
-            }
-            placeholder="https://..."
-          />
-          <Button onClick={handleSave} className="w-full" loading={saving}>
+          {editing && (
+            <Input
+              label={t("adminCategories.nameEn")}
+              value={formData.nameEn}
+              onChange={(e) =>
+                setFormData({ ...formData, nameEn: e.target.value })
+              }
+              placeholder={t("adminCategories.nameEnPlaceholder")}
+            />
+          )}
+          {!editing && (
+            <p className="text-xs text-gray-500">
+              {t("adminCategories.slugAuto")}:{" "}
+              <span className="text-gray-700">
+                {toSlug(formData.name) || "—"}
+              </span>
+            </p>
+          )}
+          <Button
+            size="admin"
+            onClick={handleSave}
+            className={`${adminPrimaryClass} w-full`}
+            loading={saving}
+          >
             {editing ? t("common.update") : t("common.create")}
           </Button>
         </div>
       </Modal>
+
+      <CategoryAttributesModal
+        key={attributesTarget?.categoryId ?? "none"}
+        category={attributesTarget}
+        onClose={() => setAttributesTarget(null)}
+      />
 
       <ConfirmDialog
         isOpen={deleteId !== null}
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteId && handleDelete(deleteId)}
         title={t("adminCategories.deleteTitle")}
+        buttonSize="admin"
         message={t("adminCategories.deleteMessage")}
         confirmLabel={t("common.delete")}
+        variant="danger"
         loading={saving}
       />
 
@@ -337,29 +459,29 @@ function AdminCategoriesInner() {
       >
         <div className="space-y-4">
           {moveTarget && (
-            <div className="rounded-xl border border-slate-600/60 bg-white/[0.04] p-3 text-sm">
-              <p className="text-xs text-slate-400">
-                {t("adminCategories.moving")}
-              </p>
-              <p className="mt-1 font-semibold text-white">
-                {moveTarget.name}{" "}
-                <span className="font-mono text-xs text-slate-400">
-                  ({moveTarget.categoryId})
-                </span>
-              </p>
-            </div>
+            <p className="text-sm font-medium text-gray-900">
+              {moveTarget.name}
+            </p>
           )}
-          <Input
+          <Select
             label={t("adminCategories.newParentId")}
             value={newParentId}
-            onChange={(e) => setNewParentId(e.target.value)}
-            placeholder={t("adminCategories.parentPlaceholder")}
+            onChange={setNewParentId}
+            required
+            options={[
+              { value: "", label: t("adminCategories.rootOption") },
+              ...moveOptions.map((option) => ({
+                value: option.id,
+                label: `${"\u00A0\u00A0".repeat(option.level)}${option.name}`,
+              })),
+            ]}
           />
           <p className="text-xs text-slate-400">
             {t("adminCategories.parentHelp")}
           </p>
           <div className="flex justify-end gap-2">
             <Button
+              size="admin"
               variant="outline"
               onClick={() => {
                 setMoveTarget(null);
@@ -368,7 +490,13 @@ function AdminCategoriesInner() {
             >
               {t("common.cancel")}
             </Button>
-            <Button onClick={handleMove} loading={saving}>
+            <Button
+              size="admin"
+              onClick={handleMove}
+              loading={saving}
+              disabled={moveUnchanged}
+              className={adminPrimaryClass}
+            >
               {t("adminCategories.move")}
             </Button>
           </div>

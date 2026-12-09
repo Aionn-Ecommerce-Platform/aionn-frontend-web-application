@@ -41,11 +41,26 @@ function buildSparkline(values: number[]) {
   return { line, area };
 }
 
+function cumulativeSignupSpark(
+  trend: Array<{ date: string; count: number }> | undefined,
+) {
+  const points = trend ?? [];
+  const firstActive = points.findIndex((point) => point.count > 0);
+  const rows = firstActive > 0 ? points.slice(firstActive) : points;
+  let total = 0;
+  return rows.map((point) => {
+    total += point.count;
+    return total;
+  });
+}
+
+const ALL_MONTHS = -1;
+
 function AdminDashboardInner() {
   const { t, locale } = useTranslation();
   const [now] = useState(() => new Date());
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
+  const [selectedMonth, setSelectedMonth] = useState(ALL_MONTHS);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const currentYear = now.getFullYear();
@@ -64,9 +79,16 @@ function AdminDashboardInner() {
     [locale],
   );
 
+  const monthShortFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: "short" }),
+    [locale],
+  );
+
   const monthOptions = useMemo(() => {
     const endMonth = selectedYear === currentYear ? currentMonth : 11;
-    const opts: { value: number; label: string }[] = [];
+    const opts: { value: number; label: string }[] = [
+      { value: ALL_MONTHS, label: t("common.allMonths") },
+    ];
     for (let month = 0; month <= endMonth; month += 1) {
       opts.push({
         value: month,
@@ -74,7 +96,7 @@ function AdminDashboardInner() {
       });
     }
     return opts;
-  }, [selectedYear, currentYear, currentMonth, monthFormatter]);
+  }, [selectedYear, currentYear, currentMonth, monthFormatter, t]);
 
   useEffect(() => {
     if (!monthOptions.some((option) => option.value === selectedMonth)) {
@@ -85,6 +107,12 @@ function AdminDashboardInner() {
   }, [monthOptions, selectedMonth]);
 
   const range = useMemo(() => {
+    if (selectedMonth === ALL_MONTHS) {
+      return {
+        from: `${selectedYear}-01-01`,
+        to: `${selectedYear}-12-31`,
+      };
+    }
     const lastDay = new Date(selectedYear, selectedMonth + 1, 0).getDate();
     const from = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}-01`;
     const to = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
@@ -109,6 +137,24 @@ function AdminDashboardInner() {
     queryKey: ["admin-dashboard-merchants", range],
     queryFn: () => adminAnalyticsService.merchants(range),
   });
+
+  // Sparklines on the stat cards use the platform lifetime, like the merchant
+  // dashboard. The main chart below stays scoped to the selected month.
+  const allTimeRange = useMemo(
+    () => ({
+      from: "2025-01-01",
+      to: now.toISOString().slice(0, 10),
+    }),
+    [now],
+  );
+  const { data: allTimeUsers } = useQuery({
+    queryKey: ["admin-dashboard-users", "all-time"],
+    queryFn: () => adminAnalyticsService.users(allTimeRange),
+  });
+  const { data: allTimeMerchants } = useQuery({
+    queryKey: ["admin-dashboard-merchants", "all-time"],
+    queryFn: () => adminAnalyticsService.merchants(allTimeRange),
+  });
   const { data: kyc } = useQuery({
     queryKey: ["admin-dashboard-kyc", range],
     queryFn: () => adminAnalyticsService.kyc(range),
@@ -127,6 +173,27 @@ function AdminDashboardInner() {
   });
 
   const series = useMemo(() => {
+    if (selectedMonth === ALL_MONTHS) {
+      const months = Array.from({ length: 12 }, (_, index) => ({
+        date: `${selectedYear}-${String(index + 1).padStart(2, "0")}-01`,
+        users: 0,
+        merchants: 0,
+      }));
+      for (const point of users?.signupTrend ?? []) {
+        const month = Number(point.date.slice(5, 7));
+        if (month >= 1 && month <= 12) {
+          months[month - 1]!.users += point.count;
+        }
+      }
+      for (const point of merchants?.signupTrend ?? []) {
+        const month = Number(point.date.slice(5, 7));
+        if (month >= 1 && month <= 12) {
+          months[month - 1]!.merchants += point.count;
+        }
+      }
+      return months;
+    }
+
     const userMap = new Map(
       (users?.signupTrend ?? []).map((point) => [point.date, point.count]),
     );
@@ -145,7 +212,22 @@ function AdminDashboardInner() {
       users: userMap.get(date) ?? 0,
       merchants: merchantMap.get(date) ?? 0,
     }));
-  }, [users?.signupTrend, merchants?.signupTrend, range]);
+  }, [
+    users?.signupTrend,
+    merchants?.signupTrend,
+    range,
+    selectedMonth,
+    selectedYear,
+  ]);
+
+  const allTimeUserSpark = useMemo(
+    () => cumulativeSignupSpark(allTimeUsers?.signupTrend),
+    [allTimeUsers?.signupTrend],
+  );
+  const allTimeMerchantSpark = useMemo(
+    () => cumulativeSignupSpark(allTimeMerchants?.signupTrend),
+    [allTimeMerchants?.signupTrend],
+  );
 
   const newUsers = series.reduce((sum, point) => sum + point.users, 0);
   const newMerchants = series.reduce((sum, point) => sum + point.merchants, 0);
@@ -158,14 +240,14 @@ function AdminDashboardInner() {
       icon: Users,
       cardClass:
         "from-violet-500 via-violet-500 to-violet-300 shadow-purple-900/40",
-      spark: series.map((point) => point.users),
+      spark: allTimeUserSpark,
     },
     {
       label: t("adminDashboard.statMerchants"),
       value: numberFormat.format(merchants?.total ?? 0),
       icon: Store,
       cardClass: "from-cyan-500 via-cyan-400 to-cyan-300 shadow-cyan-900/40",
-      spark: series.map((point) => point.merchants),
+      spark: allTimeMerchantSpark,
     },
     {
       label: t("adminDashboard.statKyc"),
@@ -210,7 +292,10 @@ function AdminDashboardInner() {
     const merchantsPath = smoothPath(
       points.map((point) => ({ x: point.x, y: point.yMerchants })),
     );
-    const labelEvery = Math.max(1, Math.ceil(points.length / 8));
+    const labelEvery =
+      selectedMonth === ALL_MONTHS
+        ? 1
+        : Math.max(1, Math.ceil(points.length / 8));
     return {
       W,
       H,
@@ -224,7 +309,7 @@ function AdminDashboardInner() {
       merchantsPath,
       labelEvery,
     };
-  }, [series]);
+  }, [series, selectedMonth]);
 
   const hoveredPoint =
     hoveredIndex != null ? chart.points[hoveredIndex] : undefined;
@@ -238,10 +323,12 @@ function AdminDashboardInner() {
   );
 
   const formatDay = (date: string) =>
-    new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, {
-      day: "2-digit",
-      month: "2-digit",
-    });
+    selectedMonth === ALL_MONTHS
+      ? monthShortFormatter.format(new Date(`${date}T00:00:00Z`))
+      : new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, {
+          day: "2-digit",
+          month: "2-digit",
+        });
 
   const queue = [
     {
@@ -291,7 +378,7 @@ function AdminDashboardInner() {
   const roleTotal = roleRows.reduce((sum, row) => sum + row.count, 0) || 1;
 
   return (
-    <div className="min-h-screen">
+    <div>
       <AdminHeader icon={TrendingUp} title={t("adminDashboard.title")} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

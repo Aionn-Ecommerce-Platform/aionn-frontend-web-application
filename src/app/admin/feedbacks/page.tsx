@@ -1,35 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Eye,
   Loader2,
   MessageSquare,
-  Send,
-  Mail,
-  Phone,
-  User,
   Star,
+  XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Modal, Pagination } from "@/shared/ui";
+import {
+  Button,
+  FilterDropdown,
+  Modal,
+  Pagination,
+  RowActionButton,
+  Select,
+} from "@/shared/ui";
 import {
   AdminEmpty,
   AdminHeader,
   AdminPill,
   AdminSearch,
-  AdminSelect,
   AdminStats,
   AdminTable,
-  AdminTabs,
   adminPrimaryClass,
   adminRow,
   adminTd,
-  adminTh,
 } from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
-import { adminFeedbackService } from "@/lib/services";
+import { adminFeedbackService, adminUserService } from "@/lib/services";
 import type {
+  FeedbackCategory,
   FeedbackResponse,
   FeedbackStatus,
 } from "@/lib/services/feedback.service";
@@ -37,12 +43,14 @@ import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime } from "@/shared/lib/utils";
 import { useDebounce, useTranslation } from "@/hooks";
 
-const TABS: Array<{ key: "" | FeedbackStatus; labelKey: string }> = [
-  { key: "", labelKey: "common.all" },
-  { key: "OPEN", labelKey: "statuses.feedback.OPEN" },
-  { key: "IN_REVIEW", labelKey: "statuses.feedback.IN_REVIEW" },
-  { key: "RESOLVED", labelKey: "statuses.feedback.RESOLVED" },
-  { key: "CLOSED", labelKey: "statuses.feedback.CLOSED" },
+const STATUSES: FeedbackStatus[] = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"];
+
+const CATEGORIES: FeedbackCategory[] = [
+  "GENERAL",
+  "BUG",
+  "FEATURE_REQUEST",
+  "COMPLAINT",
+  "CONTACT",
 ];
 
 const STATUS_CFG: Record<
@@ -66,34 +74,84 @@ const TONE = {
   danger: "danger",
 } as const;
 
-const NEXT_STATUS_OPTIONS: FeedbackStatus[] = [
-  "OPEN",
-  "IN_REVIEW",
-  "RESOLVED",
-  "CLOSED",
-];
+const NEXT_STATUSES: Record<FeedbackStatus, FeedbackStatus[]> = {
+  OPEN: ["IN_REVIEW", "RESOLVED", "CLOSED"],
+  IN_REVIEW: ["RESOLVED", "CLOSED"],
+  RESOLVED: ["CLOSED"],
+  CLOSED: [],
+};
+
+const centerTh =
+  "whitespace-nowrap px-4 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400";
+
+function pad2(value: number) {
+  return String(value).padStart(2, "0");
+}
 
 function AdminFeedbacksInner() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"" | FeedbackStatus>("OPEN");
+  const [tab, setTab] = useState<"" | FeedbackStatus>("");
+  const [categoryFilter, setCategoryFilter] = useState<"" | FeedbackCategory>(
+    "",
+  );
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState(0);
-  const size = 20;
+  const size = 30;
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const [day, setDay] = useState("");
 
   const [active, setActive] = useState<FeedbackResponse | null>(null);
   const [reply, setReply] = useState("");
-  const [newStatus, setNewStatus] = useState<FeedbackStatus | "">("");
+  const [statusValue, setStatusValue] = useState<FeedbackStatus>("OPEN");
 
   const searchTerm = debouncedSearch.trim() || undefined;
+  const { from, to } = useMemo(() => {
+    if (!year) return { from: undefined, to: undefined };
+    const y = Number(year);
+    const m = month ? Number(month) : 0;
+    if (!m) {
+      return { from: `${y}-01-01`, to: `${y}-12-31` };
+    }
+    const lastDay = new Date(y, m, 0).getDate();
+    if (!day) {
+      return {
+        from: `${y}-${pad2(m)}-01`,
+        to: `${y}-${pad2(m)}-${pad2(lastDay)}`,
+      };
+    }
+    const exact = `${y}-${pad2(m)}-${pad2(Number(day))}`;
+    return { from: exact, to: exact };
+  }, [year, month, day]);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-feedbacks", tab, searchTerm, page],
+  const currentYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 5 }, (_, index) =>
+    String(currentYear - index),
+  );
+  const daysInMonth =
+    year && month ? new Date(Number(year), Number(month), 0).getDate() : 31;
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: [
+      "admin-feedbacks",
+      {
+        status: tab,
+        category: categoryFilter,
+        search: searchTerm,
+        from,
+        to,
+        page,
+      },
+    ],
     queryFn: () =>
       adminFeedbackService.list({
         status: (tab || undefined) as FeedbackStatus | undefined,
+        category: (categoryFilter || undefined) as FeedbackCategory | undefined,
         search: searchTerm,
+        from,
+        to,
         page,
         size,
       }),
@@ -105,19 +163,40 @@ function AdminFeedbacksInner() {
     queryKey: ["admin-feedback-counts"],
     queryFn: async () => {
       const lists = await Promise.all(
-        TABS.map((entry) =>
-          adminFeedbackService.list({
-            status: (entry.key || undefined) as FeedbackStatus | undefined,
-            page: 0,
-            size: 1,
-          }),
+        STATUSES.map((status) =>
+          adminFeedbackService.list({ status, page: 0, size: 1 }),
         ),
       );
-      return TABS.reduce<Record<string, number>>((acc, entry, index) => {
-        acc[entry.key || "ALL"] = lists[index]?.totalElements ?? 0;
+      return STATUSES.reduce<Record<string, number>>((acc, status, index) => {
+        acc[status] = lists[index]?.totalElements ?? 0;
         return acc;
       }, {});
     },
+  });
+
+  const userIds = [
+    ...new Set(items.map((item) => item.userId).filter(Boolean)),
+  ] as string[];
+  const { data: senders } = useQuery({
+    queryKey: ["admin-feedback-senders", userIds.join(",")],
+    queryFn: async () => {
+      const rows = await Promise.all(
+        userIds.map((id) => adminUserService.get(id).catch(() => null)),
+      );
+      return new Map(
+        rows
+          .filter((row): row is NonNullable<typeof row> => row !== null)
+          .map((row) => [row.userId, row]),
+      );
+    },
+    enabled: userIds.length > 0,
+  });
+
+  const handlerId = active?.handledBy;
+  const { data: handler } = useQuery({
+    queryKey: ["admin-feedback-handler", handlerId],
+    queryFn: () => adminUserService.get(handlerId!).catch(() => null),
+    enabled: !!handlerId,
   });
 
   function refresh() {
@@ -137,9 +216,7 @@ function AdminFeedbacksInner() {
       }),
     onSuccess: () => {
       toast.success(t("adminFeedbacks.replySuccess"));
-      setActive(null);
-      setReply("");
-      setNewStatus("");
+      closeDetail();
       refresh();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -150,87 +227,208 @@ function AdminFeedbacksInner() {
       adminFeedbackService.changeStatus(vars.feedbackId, vars.status),
     onSuccess: () => {
       toast.success(t("adminFeedbacks.statusSuccess"));
+      closeDetail();
       refresh();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
-  function openReply(fb: FeedbackResponse) {
+  function openDetail(fb: FeedbackResponse) {
     setActive(fb);
     setReply(fb.adminReply ?? "");
-    setNewStatus("");
+    setStatusValue(fb.status);
   }
 
-  function submitReply() {
+  function closeDetail() {
+    setActive(null);
+    setReply("");
+  }
+
+  function save() {
     if (!active) return;
-    if (!reply.trim()) {
+    const statusChanged = statusValue !== active.status;
+    if (!reply.trim() && !statusChanged) {
       toast.error(t("adminFeedbacks.replyRequired"));
       return;
     }
-    replyMu.mutate({
-      feedbackId: active.feedbackId,
-      reply: reply.trim(),
-      newStatus: newStatus || undefined,
-    });
+    if (reply.trim()) {
+      replyMu.mutate({
+        feedbackId: active.feedbackId,
+        reply: reply.trim(),
+        newStatus: statusChanged ? statusValue : undefined,
+      });
+    } else {
+      statusMu.mutate({ feedbackId: active.feedbackId, status: statusValue });
+    }
   }
+
+  const totalCount = STATUSES.reduce(
+    (sum, status) => sum + (feedbackCounts?.[status] ?? 0),
+    0,
+  );
+
+  const senderName = (fb: FeedbackResponse) =>
+    (fb.userId && senders?.get(fb.userId)?.displayName) ||
+    (fb.userId && senders?.get(fb.userId)?.username) ||
+    fb.userId ||
+    "—";
+  const senderEmail = (fb: FeedbackResponse) =>
+    fb.contactEmail ||
+    (fb.userId ? senders?.get(fb.userId)?.email : null) ||
+    "—";
 
   return (
     <div className="min-h-screen">
-      <AdminHeader
-        icon={MessageSquare}
-        title={t("adminFeedbacks.title")}
-        description={t("adminFeedbacks.description")}
-      />
+      <AdminHeader icon={MessageSquare} title={t("adminFeedbacks.title")} />
 
       <AdminStats
         columns="lg:grid-cols-5"
-        stats={TABS.map((entry) => ({
-          label: t(entry.labelKey),
-          value: feedbackCounts?.[entry.key || "ALL"] ?? 0,
-          icon: MessageSquare,
-          iconClass:
-            entry.key === "OPEN"
-              ? "text-amber-300"
-              : entry.key === "IN_REVIEW"
-                ? "text-sky-300"
-                : entry.key === "RESOLVED"
-                  ? "text-emerald-300"
-                  : entry.key === "CLOSED"
-                    ? "text-slate-400"
-                    : "text-purple-300",
-        }))}
+        stats={[
+          {
+            label: t("adminFeedbacks.statsTotal"),
+            value: totalCount,
+            icon: MessageSquare,
+          },
+          {
+            label: t("statuses.feedback.OPEN"),
+            value: feedbackCounts?.OPEN ?? 0,
+            icon: Clock,
+            iconClass: "text-amber-300",
+          },
+          {
+            label: t("statuses.feedback.IN_REVIEW"),
+            value: feedbackCounts?.IN_REVIEW ?? 0,
+            icon: Eye,
+            iconClass: "text-sky-300",
+          },
+          {
+            label: t("statuses.feedback.RESOLVED"),
+            value: feedbackCounts?.RESOLVED ?? 0,
+            icon: CheckCircle2,
+            iconClass: "text-emerald-300",
+          },
+          {
+            label: t("statuses.feedback.CLOSED"),
+            value: feedbackCounts?.CLOSED ?? 0,
+            icon: XCircle,
+            iconClass: "text-slate-300",
+          },
+        ]}
       />
 
-      <AdminTabs
-        value={tab}
-        onChange={(value) => {
-          setTab(value);
-          setPage(0);
-        }}
-        tabs={TABS.map((tabOption) => ({
-          value: tabOption.key,
-          label: t(tabOption.labelKey),
-        }))}
-      />
-
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <AdminSearch
-          value={search}
-          onChange={(value) => {
-            setSearch(value);
-            setPage(0);
-          }}
-          placeholder={t("adminConsole.searchPlaceholder")}
-        />
-        <p className="text-xs text-slate-400 sm:ml-auto">
-          {t("adminConsole.totalCount", { count: data?.totalElements ?? 0 })}
-        </p>
+      <div className="mb-5 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-64 flex-1">
+            <AdminSearch
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(0);
+              }}
+              placeholder={t("adminFeedbacks.searchPlaceholder")}
+              fullWidth
+            />
+          </div>
+          <FilterDropdown
+            label={t("common.status")}
+            value={tab || "ALL"}
+            onChange={(value) => {
+              setTab(value === "ALL" ? "" : (value as FeedbackStatus));
+              setPage(0);
+            }}
+            options={[
+              { value: "ALL", label: t("common.all") },
+              ...STATUSES.map((status) => ({
+                value: status,
+                label: t(STATUS_CFG[status].labelKey),
+              })),
+            ]}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterDropdown
+            label={t("adminFeedbacks.category")}
+            value={categoryFilter || "ALL"}
+            onChange={(value) => {
+              setCategoryFilter(
+                value === "ALL" ? "" : (value as FeedbackCategory),
+              );
+              setPage(0);
+            }}
+            options={[
+              { value: "ALL", label: t("common.all") },
+              ...CATEGORIES.map((category) => ({
+                value: category,
+                label: t(`adminFeedbacks.categories.${category}`),
+              })),
+            ]}
+          />
+          <FilterDropdown
+            label={t("adminFeedbacks.yearFilter")}
+            value={year || "ALL"}
+            onChange={(value) => {
+              setYear(value === "ALL" ? "" : value);
+              setMonth("");
+              setDay("");
+              setPage(0);
+            }}
+            options={[
+              { value: "ALL", label: t("common.all") },
+              ...yearOptions.map((option) => ({
+                value: option,
+                label: option,
+              })),
+            ]}
+          />
+          <FilterDropdown
+            label={t("adminFeedbacks.monthFilter")}
+            value={month || "ALL"}
+            disabled={!year}
+            onChange={(value) => {
+              setMonth(value === "ALL" ? "" : value);
+              setDay("");
+              setPage(0);
+            }}
+            options={[
+              { value: "ALL", label: t("common.all") },
+              ...Array.from({ length: 12 }, (_, index) =>
+                String(index + 1),
+              ).map((option) => ({
+                value: option,
+                label: t("adminFeedbacks.monthOption", {
+                  month: Number(option),
+                }),
+              })),
+            ]}
+          />
+          <FilterDropdown
+            label={t("adminFeedbacks.dayFilter")}
+            value={day || "ALL"}
+            disabled={!year || !month}
+            onChange={(value) => {
+              setDay(value === "ALL" ? "" : value);
+              setPage(0);
+            }}
+            options={[
+              { value: "ALL", label: t("common.all") },
+              ...Array.from({ length: daysInMonth }, (_, index) =>
+                String(index + 1),
+              ).map((option) => ({ value: option, label: option })),
+            ]}
+          />
+        </div>
       </div>
 
       {isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="animate-spin text-purple-300" size={28} />
         </div>
+      ) : isError ? (
+        <AdminEmpty
+          icon={AlertCircle}
+          title={t("adminFeedbacks.errorTitle")}
+          description={t("adminFeedbacks.errorDescription")}
+        />
       ) : items.length === 0 ? (
         <AdminEmpty
           icon={MessageSquare}
@@ -240,10 +438,14 @@ function AdminFeedbacksInner() {
       ) : (
         <AdminTable>
           <thead>
-            <tr className="border-b border-slate-600/60 bg-white/[0.03]">
-              <th className={adminTh}>{t("common.status")}</th>
-              <th className={adminTh}>{t("common.details")}</th>
-              <th className={`${adminTh} text-right`}>{t("common.actions")}</th>
+            <tr className="border-b border-slate-500/60 bg-white/[0.03]">
+              <th className={centerTh}>{t("adminFeedbacks.sender")}</th>
+              <th className={centerTh}>{t("adminFeedbacks.category")}</th>
+              <th className={`${centerTh} w-[200px]`}>
+                {t("adminFeedbacks.subject")}
+              </th>
+              <th className={centerTh}>{t("common.status")}</th>
+              <th className={centerTh}>{t("common.actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -251,106 +453,51 @@ function AdminFeedbacksInner() {
               const cfg = STATUS_CFG[fb.status];
               return (
                 <tr key={fb.feedbackId} className={adminRow}>
-                  <td className={adminTd}>
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <AdminPill tone={TONE[cfg.variant]}>
-                        {t(cfg.labelKey)}
-                      </AdminPill>
-                      <AdminPill tone="neutral">{fb.category}</AdminPill>
-                      {fb.rating != null && (
-                        <span className="inline-flex items-center gap-1 text-xs text-amber-300">
-                          <Star size={12} fill="currentColor" /> {fb.rating}/5
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-slate-400">
-                      {formatDateTime(fb.createdAt, locale)}
-                    </span>
-                  </td>
-                  <td className={adminTd}>
-                    {fb.subject && (
-                      <p className="mb-1 font-semibold text-white">
-                        {fb.subject}
+                  <td className={`${adminTd} text-center`}>
+                    <p className="mx-auto max-w-[160px] truncate font-medium text-white">
+                      {senderName(fb)}
+                    </p>
+                    <p className="mx-auto max-w-[180px] truncate text-xs text-slate-400">
+                      {senderEmail(fb)}
+                    </p>
+                    {fb.contactPhone && (
+                      <p className="text-xs text-slate-500">
+                        {fb.contactPhone}
                       </p>
                     )}
-                    <p className="whitespace-pre-line text-sm text-slate-300">
-                      {fb.content}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
-                      {fb.userId && (
-                        <span className="inline-flex items-center gap-1">
-                          <User size={12} /> {fb.userId}
-                        </span>
-                      )}
-                      {fb.contactEmail && (
-                        <span className="inline-flex items-center gap-1">
-                          <Mail size={12} /> {fb.contactEmail}
-                        </span>
-                      )}
-                      {fb.contactPhone && (
-                        <span className="inline-flex items-center gap-1">
-                          <Phone size={12} /> {fb.contactPhone}
-                        </span>
-                      )}
-                    </div>
-
-                    {fb.adminReply && (
-                      <div className="mt-3 rounded-lg border border-purple-400/25 bg-purple-500/10 p-3">
-                        <p className="mb-1 text-xs font-medium text-purple-200">
-                          {t("adminFeedbacks.adminReply")}
-                          {fb.handledBy && (
-                            <span className="font-normal text-purple-300">
-                              {" · "}
-                              {fb.handledBy}
-                              {fb.handledAt &&
-                                ` · ${formatDateTime(fb.handledAt, locale)}`}
-                            </span>
-                          )}
-                        </p>
-                        <p className="whitespace-pre-line text-sm text-slate-200">
-                          {fb.adminReply}
-                        </p>
-                      </div>
-                    )}
                   </td>
-                  <td className={`${adminTd} text-right`}>
-                    <div className="flex flex-col items-end gap-2">
-                      <Button
-                        size="sm"
-                        className={adminPrimaryClass}
-                        onClick={() => openReply(fb)}
-                      >
-                        <Send size={14} />
-                        {fb.adminReply
-                          ? t("adminFeedbacks.editReply")
-                          : t("adminFeedbacks.reply")}
-                      </Button>
-                      <div
-                        className={
-                          statusMu.isPending
-                            ? "pointer-events-none opacity-60"
-                            : undefined
-                        }
-                      >
-                        <AdminSelect
-                          value={fb.status}
-                          onChange={(value) =>
-                            statusMu.mutate({
-                              feedbackId: fb.feedbackId,
-                              status: value as FeedbackStatus,
-                            })
-                          }
-                          className="py-1.5 text-xs"
-                        >
-                          {NEXT_STATUS_OPTIONS.map((s) => (
-                            <option key={s} value={s}>
-                              {t(STATUS_CFG[s].labelKey)}
-                            </option>
-                          ))}
-                        </AdminSelect>
-                      </div>
+                  <td className={`${adminTd} text-center`}>
+                    <div className="flex flex-col items-center gap-1">
+                      <AdminPill tone="neutral">
+                        {t(`adminFeedbacks.categories.${fb.category}`)}
+                      </AdminPill>
+                      {fb.rating != null && (
+                        <span className="inline-flex items-center gap-1 text-xs text-amber-300">
+                          <Star size={11} fill="currentColor" /> {fb.rating}/5
+                        </span>
+                      )}
                     </div>
+                  </td>
+                  <td className={`${adminTd} w-[200px]`}>
+                    <p className="max-w-[200px] truncate text-sm font-semibold text-white">
+                      {fb.subject?.trim() || "—"}
+                    </p>
+                    <p className="mt-0.5 max-w-[200px] truncate text-xs text-slate-400">
+                      {formatDateTime(fb.createdAt, locale)}
+                    </p>
+                  </td>
+                  <td className={`${adminTd} text-center`}>
+                    <AdminPill tone={TONE[cfg.variant]}>
+                      {t(cfg.labelKey)}
+                    </AdminPill>
+                  </td>
+                  <td className={`${adminTd} text-center`}>
+                    <RowActionButton
+                      icon={MessageSquare}
+                      label={t("adminFeedbacks.reply")}
+                      tone="purple"
+                      onClick={() => openDetail(fb)}
+                    />
                   </td>
                 </tr>
               );
@@ -359,39 +506,83 @@ function AdminFeedbacksInner() {
         </AdminTable>
       )}
 
-      {totalPages > 1 && (
-        <>
-          <p className="mt-4 text-xs text-slate-400">
-            {t("adminFeedbacks.pagination", {
-              count: data?.totalElements ?? 0,
-              page: page + 1,
-              total: totalPages,
-            })}
-          </p>
-          <Pagination
-            currentPage={page + 1}
-            totalPages={totalPages}
-            onPageChange={(nextPage) => setPage(nextPage - 1)}
-          />
-        </>
-      )}
+      <Pagination
+        currentPage={page + 1}
+        totalPages={totalPages}
+        onPageChange={(nextPage) => setPage(nextPage - 1)}
+      />
 
-      <Modal
-        isOpen={active !== null}
-        onClose={() => setActive(null)}
-        title={t("adminFeedbacks.replyTitle")}
-        size="lg"
-      >
-        {active && (
+      {active && (
+        <Modal
+          isOpen
+          onClose={closeDetail}
+          title={t("adminFeedbacks.detailTitle")}
+          size="2xl"
+        >
           <div className="space-y-4">
-            <div className="rounded-lg bg-gray-50 p-3 text-sm">
-              <p className="mb-1 text-xs text-gray-500">
-                {active.subject || active.category}
-              </p>
-              <p className="line-clamp-3 whitespace-pre-line text-gray-700">
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-400 bg-gray-50 p-4 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-gray-500">{t("adminFeedbacks.sender")}</p>
+                <p className="font-medium text-gray-900">
+                  {senderName(active)}
+                </p>
+              </div>
+              <div>
+                <p className="text-gray-500">Email</p>
+                <p className="break-all font-medium text-gray-900">
+                  {senderEmail(active)}
+                </p>
+              </div>
+              <div>
+                <p className="text-gray-500">{t("common.phone")}</p>
+                <p className="font-medium text-gray-900">
+                  {active.contactPhone ?? "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-gray-500">{t("adminFeedbacks.category")}</p>
+                <p className="font-medium text-gray-900">
+                  {t(`adminFeedbacks.categories.${active.category}`)}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-gray-400 p-4">
+              {active.subject && (
+                <p className="mb-1 font-semibold text-gray-900">
+                  {active.subject}
+                </p>
+              )}
+              <p className="whitespace-pre-line text-sm text-gray-700">
                 {active.content}
               </p>
+              {active.rating != null && (
+                <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-amber-600">
+                  <Star size={12} fill="currentColor" /> {active.rating}/5
+                </p>
+              )}
             </div>
+
+            {active.adminReply && (
+              <div className="rounded-xl border border-purple-200 bg-purple-50 p-4">
+                <p className="mb-1 text-xs font-semibold text-purple-700">
+                  {t("adminFeedbacks.adminReply")}
+                  {active.handledBy && (
+                    <span className="font-normal text-purple-500">
+                      {" · "}
+                      {handler?.displayName ??
+                        handler?.username ??
+                        t("adminFeedbacks.adminFallback")}
+                      {active.handledAt &&
+                        ` · ${formatDateTime(active.handledAt, locale)}`}
+                    </span>
+                  )}
+                </p>
+                <p className="whitespace-pre-line text-sm text-purple-900">
+                  {active.adminReply}
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">
@@ -400,53 +591,47 @@ function AdminFeedbacksInner() {
               <textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                rows={5}
-                className="w-full rounded-lg border border-gray-400 px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                readOnly={active.status === "CLOSED"}
+                rows={4}
+                className={`w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 ${
+                  active.status === "CLOSED"
+                    ? "cursor-not-allowed bg-gray-100 text-gray-500"
+                    : ""
+                }`}
                 placeholder={t("adminFeedbacks.replyPlaceholder")}
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                {t("adminFeedbacks.statusAfterReply")}
-              </label>
-              <select
-                value={newStatus}
-                onChange={(e) =>
-                  setNewStatus(e.target.value as FeedbackStatus | "")
-                }
-                className="w-full rounded-lg border border-gray-400 px-3 py-2 text-sm focus:border-brand focus:outline-none"
-              >
-                <option value="">
-                  {t("adminFeedbacks.defaultTransition")}
-                </option>
-                {NEXT_STATUS_OPTIONS.map((s) => (
-                  <option key={s} value={s}>
-                    {t(STATUS_CFG[s].labelKey)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Select
+              label={t("adminFeedbacks.statusAfterReply")}
+              value={statusValue}
+              onChange={(value) => setStatusValue(value as FeedbackStatus)}
+              disabled={active.status === "CLOSED"}
+              options={[active.status, ...NEXT_STATUSES[active.status]].map(
+                (status) => ({
+                  value: status,
+                  label: t(STATUS_CFG[status].labelKey),
+                }),
+              )}
+            />
 
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setActive(null)}
-                disabled={replyMu.isPending}
-              >
+            <div className="flex justify-end gap-2 border-t border-gray-400 pt-4">
+              <Button size="admin" variant="outline" onClick={closeDetail}>
                 {t("common.cancel")}
               </Button>
               <Button
+                size="admin"
                 className={adminPrimaryClass}
-                onClick={submitReply}
-                loading={replyMu.isPending}
+                onClick={save}
+                disabled={active.status === "CLOSED"}
+                loading={replyMu.isPending || statusMu.isPending}
               >
-                {t("adminFeedbacks.sendReply")}
+                {t("common.save")}
               </Button>
             </div>
           </div>
-        )}
-      </Modal>
+        </Modal>
+      )}
     </div>
   );
 }
