@@ -36,7 +36,7 @@ import {
   adminOutlineClass,
 } from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
-import { useDebounce, useTranslation } from "@/hooks";
+import { useDebounce, useReportDateRange, useTranslation } from "@/hooks";
 import { productService, reviewService } from "@/lib/services";
 import type { Review, ReviewStatus } from "@/lib/services/review.service";
 import { getReviewStatus } from "@/lib/domain/status/review";
@@ -70,10 +70,6 @@ function tabStatus(tab: ReviewTab): ReviewStatus | undefined {
   return tab === "ALL" ? undefined : tab;
 }
 
-function pad2(value: number) {
-  return String(value).padStart(2, "0");
-}
-
 function AdminReviewsInner() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
@@ -90,30 +86,11 @@ function AdminReviewsInner() {
   const [detailReview, setDetailReview] = useState<Review | null>(null);
 
   const trimmedSearch = debouncedSearch.trim();
-  const { from, to } = useMemo(() => {
-    if (!year) return { from: undefined, to: undefined };
-    const y = Number(year);
-    const m = month ? Number(month) : 0;
-    if (!m) {
-      return { from: `${y}-01-01`, to: `${y}-12-31` };
-    }
-    const lastDay = new Date(y, m, 0).getDate();
-    if (!day) {
-      return {
-        from: `${y}-${pad2(m)}-01`,
-        to: `${y}-${pad2(m)}-${pad2(lastDay)}`,
-      };
-    }
-    const exact = `${y}-${pad2(m)}-${pad2(Number(day))}`;
-    return { from: exact, to: exact };
-  }, [year, month, day]);
-
-  const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 5 }, (_, index) =>
-    String(currentYear - index),
+  const { from, to, yearOptions, daysInMonth } = useReportDateRange(
+    year,
+    month,
+    day,
   );
-  const daysInMonth =
-    year && month ? new Date(Number(year), Number(month), 0).getDate() : 31;
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: [

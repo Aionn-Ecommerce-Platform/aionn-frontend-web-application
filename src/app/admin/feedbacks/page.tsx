@@ -41,7 +41,7 @@ import type {
 } from "@/lib/services/feedback.service";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime } from "@/shared/lib/utils";
-import { useDebounce, useTranslation } from "@/hooks";
+import { useDebounce, useReportDateRange, useTranslation } from "@/hooks";
 
 const STATUSES: FeedbackStatus[] = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"];
 
@@ -84,10 +84,6 @@ const NEXT_STATUSES: Record<FeedbackStatus, FeedbackStatus[]> = {
 const centerTh =
   "whitespace-nowrap px-4 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400";
 
-function pad2(value: number) {
-  return String(value).padStart(2, "0");
-}
-
 function AdminFeedbacksInner() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
@@ -108,30 +104,11 @@ function AdminFeedbacksInner() {
   const [statusValue, setStatusValue] = useState<FeedbackStatus>("OPEN");
 
   const searchTerm = debouncedSearch.trim() || undefined;
-  const { from, to } = useMemo(() => {
-    if (!year) return { from: undefined, to: undefined };
-    const y = Number(year);
-    const m = month ? Number(month) : 0;
-    if (!m) {
-      return { from: `${y}-01-01`, to: `${y}-12-31` };
-    }
-    const lastDay = new Date(y, m, 0).getDate();
-    if (!day) {
-      return {
-        from: `${y}-${pad2(m)}-01`,
-        to: `${y}-${pad2(m)}-${pad2(lastDay)}`,
-      };
-    }
-    const exact = `${y}-${pad2(m)}-${pad2(Number(day))}`;
-    return { from: exact, to: exact };
-  }, [year, month, day]);
-
-  const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 5 }, (_, index) =>
-    String(currentYear - index),
+  const { from, to, yearOptions, daysInMonth } = useReportDateRange(
+    year,
+    month,
+    day,
   );
-  const daysInMonth =
-    year && month ? new Date(Number(year), Number(month), 0).getDate() : 31;
 
   const { data, isLoading, isError } = useQuery({
     queryKey: [
