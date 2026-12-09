@@ -33,21 +33,21 @@ export const questionService = {
     return api.delete<void>(`/catalog/questions/${questionId}`);
   },
 
-  answer(questionId: string, answer: string) {
+  answer(merchantId: string, questionId: string, answer: string) {
     return api.post<ProductQuestion>(
       `/catalog/questions/${questionId}/answer`,
       { answer },
+      { headers: { "X-Merchant-Id": merchantId } },
     );
   },
 
-  listForMerchant(
-    params: {
-      answered?: boolean;
-      page?: number;
-      size?: number;
-      search?: string;
-    } = {},
-  ) {
+  listForMerchant(params: {
+    merchantId: string;
+    answered?: boolean;
+    page?: number;
+    size?: number;
+    search?: string;
+  }) {
     return api.page<ProductQuestion>("/catalog/merchant/questions", {
       query: {
         answered: params.answered,
@@ -55,6 +55,7 @@ export const questionService = {
         size: params.size ?? 20,
         search: params.search,
       },
+      headers: { "X-Merchant-Id": params.merchantId },
     });
   },
 };

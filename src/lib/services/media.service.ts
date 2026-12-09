@@ -5,11 +5,10 @@ export const mediaService = {
   generateAvatarSignature() {
     return api.post<UploadSignature>("/media/upload-signatures/avatar");
   },
-  generateKycDocumentSignature() {
-    return api.post<UploadSignature>("/media/upload-signatures/kyc");
-  },
   generateReturnEvidenceSignature() {
-    return api.post<UploadSignature>("/media/upload-signatures/return-evidence");
+    return api.post<UploadSignature>(
+      "/media/upload-signatures/return-evidence",
+    );
   },
   generateProductImageSignature() {
     return api.post<UploadSignature>(
@@ -60,8 +59,8 @@ export async function uploadAssetToCloudinary(
   if (signature.maxFileSize) {
     form.append("max_file_size", String(signature.maxFileSize));
   }
-  // Cloudinary includes "type" in the signature when the backend sets it (KYC uploads
-  // are signed as private assets); omitting it makes the signature invalid.
+  // Cloudinary includes "type" in the signature when the backend requests
+  // private assets; omitting it makes the signature invalid.
   if (signature.type) form.append("type", signature.type);
 
   const res = await fetch(signature.uploadUrl, {

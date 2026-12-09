@@ -23,6 +23,7 @@ const ERROR_CODE_MESSAGE_KEYS: Record<string, string> = {
   CATALOG_502: "productDetail.alreadyReviewed",
   CATALOG_603: "productQa.alreadyAsked",
   ORD_111: "merchant.orders.errorShippingQuote",
+  PAY_010: "adminPayments.refundNotAllowed",
 };
 
 export function getMessageKeyForErrorCode(

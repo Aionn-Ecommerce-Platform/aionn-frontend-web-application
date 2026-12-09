@@ -14,8 +14,8 @@ export const kycService = {
     return api.get<KycProfile>(`/kyc/${kycId}`);
   },
 
-  create(docType: string) {
-    return api.post<KycProfile>("/kyc", { docType }, { idempotent: true });
+  create() {
+    return api.post<KycProfile>("/kyc", {}, { idempotent: true });
   },
 
   generateSession(kycId: string) {
@@ -24,6 +24,11 @@ export const kycService = {
       undefined,
       { idempotent: true },
     );
+  },
+  refreshStatus(kycId: string) {
+    return api.post<KycProfile>(`/kyc/${kycId}/refresh`, undefined, {
+      idempotent: true,
+    });
   },
 };
 

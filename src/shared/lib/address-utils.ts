@@ -14,7 +14,7 @@ const KNOWN_PROVINCE_EN: Record<string, string> = {
   "da nang": "Da Nang",
   "hai phong": "Hai Phong",
   "can tho": "Can Tho",
-  "hue": "Hue",
+  hue: "Hue",
 };
 
 const ISO_PROVINCE_MAP: Record<string, { vi: string; en: string }> = {
@@ -180,7 +180,7 @@ function translateAdministrativeName(
   return `${removeTones(cleaned)} Ward`;
 }
 
-function removeTones(value: string) {
+export function removeTones(value: string) {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

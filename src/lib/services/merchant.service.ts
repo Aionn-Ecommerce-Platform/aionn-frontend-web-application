@@ -1,6 +1,19 @@
 import api, { setActiveMerchantId, tokenStore } from "@/shared/api";
 import type { Merchant, MerchantStorefrontStats } from "@/types";
 
+export type MerchantBusinessType = "INDIVIDUAL" | "HOUSEHOLD" | "COMPANY";
+
+export interface RegisterMerchantInput {
+  name: string;
+  description?: string;
+  provinceCode: string;
+  businessType: MerchantBusinessType;
+  taxCode?: string;
+  pickupAddress: string;
+  contactPhone: string;
+  acceptSellerTerms: boolean;
+}
+
 export const merchantService = {
   get(merchantId: string) {
     return api.get<Merchant>(`/catalog/merchants/${merchantId}`, {
@@ -12,10 +25,9 @@ export const merchantService = {
       `/catalog/merchants/${merchantId}/storefront-stats`,
     );
   },
-  updateCommissionRate(merchantId: string, commissionRate: number) {
-    return api.put<Merchant>(
-      `/catalog/merchants/${merchantId}/commission-rate`,
-      { commissionRate },
+  getGlobalCommissionRate() {
+    return api.get<{ commissionRate: number }>(
+      "/catalog/merchants/settings/commission-rate",
     );
   },
   updateGlobalCommissionRate(commissionRate: number) {
@@ -59,8 +71,8 @@ export const merchantService = {
     }
     return merchant;
   },
-  register(name: string) {
-    return api.post<Merchant>("/catalog/merchants", { name });
+  register(body: RegisterMerchantInput) {
+    return api.post<Merchant>("/catalog/merchants", body);
   },
   updateProfile(
     merchantId: string,
@@ -84,5 +96,11 @@ export const merchantService = {
   },
   close(merchantId: string, body: { reason: string }) {
     return api.post<Merchant>(`/catalog/merchants/${merchantId}/close`, body);
+  },
+  adminClose(merchantId: string, body: { reason: string }) {
+    return api.post<Merchant>(
+      `/catalog/merchants/${merchantId}/admin-close`,
+      body,
+    );
   },
 };

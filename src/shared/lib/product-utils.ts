@@ -3,8 +3,14 @@ import { getProductCoverImage } from "@/shared/lib/media";
 import { translate } from "@/i18n/translate";
 import type { Locale } from "@/stores/locale.store";
 
-export function formatVariantKey(key: string, locale: Locale): string {
+export function formatVariantKey(
+  key: string,
+  locale: Locale,
+  customLabels?: Record<string, string> | null,
+): string {
   const normalized = key.trim().toLowerCase();
+  const custom = customLabels?.[key] ?? customLabels?.[normalized];
+  if (custom) return custom;
   const labels: Record<string, string> = {
     color: "productDetail.attributeColor",
     size: "productDetail.attributeSize",

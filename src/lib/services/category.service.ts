@@ -22,12 +22,23 @@ export const categoryService = {
       anonymous: true,
     });
   },
-  create(body: { parentId?: string; name: string; slug: string }) {
+  treeAdmin() {
+    return api.get<CategoryTreeNode[]>("/catalog/categories/tree", {
+      anonymous: true,
+      headers: { "Accept-Language": "vi" },
+    });
+  },
+  create(body: { parentId?: string; name: string; slug?: string }) {
     return api.post<Category>("/catalog/categories", body);
   },
   update(
     categoryId: string,
-    body: { name: string; iconUrl?: string; active: boolean },
+    body: {
+      name: string;
+      iconUrl?: string;
+      active?: boolean;
+      translations?: Record<string, string>;
+    },
   ) {
     return api.put<Category>(`/catalog/categories/${categoryId}`, body);
   },

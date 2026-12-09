@@ -412,6 +412,7 @@ export const productService = {
       page?: number;
       size?: number;
       search?: string;
+      status?: ProductStatus;
     } = {},
   ) {
     return api.page<Product>("/catalog/products/admin/reviews", {
@@ -419,6 +420,7 @@ export const productService = {
         page: params.page ?? 0,
         size: params.size ?? 20,
         search: params.search,
+        status: params.status,
       },
     });
   },
@@ -559,6 +561,9 @@ export const productService = {
   },
   publish(productId: string) {
     return api.post<Product>(`/catalog/products/${productId}/publish`);
+  },
+  adminApprove(productId: string) {
+    return api.post<Product>(`/catalog/products/admin/${productId}/approve`);
   },
   reject(productId: string, body: { reasonCode: string; feedback?: string }) {
     return api.post<Product>(`/catalog/products/${productId}/reject`, body);

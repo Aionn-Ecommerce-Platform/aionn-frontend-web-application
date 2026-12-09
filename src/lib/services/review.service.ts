@@ -140,6 +140,8 @@ export const reviewService = {
     search?: string;
     status?: ReviewStatus;
     rating?: number;
+    from?: string;
+    to?: string;
     page: number;
     size: number;
   }) {
@@ -148,6 +150,8 @@ export const reviewService = {
         search: params.search,
         status: params.status,
         rating: params.rating,
+        from: params.from,
+        to: params.to,
         page: params.page,
         size: params.size,
       },

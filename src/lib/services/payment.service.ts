@@ -97,4 +97,28 @@ export const paymentService = {
   listByOrder(orderId: string) {
     return api.get<Payment[]>(`/payments/by-order/${orderId}`);
   },
+
+  listAdmin(
+    params: {
+      status?: string;
+      gateway?: string;
+      search?: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      size?: number;
+    } = {},
+  ) {
+    return api.page<Payment>("/payments/admin", {
+      query: {
+        status: params.status,
+        gateway: params.gateway,
+        search: params.search,
+        from: params.from,
+        to: params.to,
+        page: params.page ?? 0,
+        size: params.size ?? 20,
+      },
+    });
+  },
 };

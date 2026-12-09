@@ -61,7 +61,9 @@ function normalizePermissions(
     });
   }
   try {
-    return normalizePermissions(JSON.parse(value) as RawAgentIdentity["permissions"]);
+    return normalizePermissions(
+      JSON.parse(value) as RawAgentIdentity["permissions"],
+    );
   } catch {
     return [value];
   }
@@ -87,7 +89,9 @@ export const agentIdentityService = {
     return (rows ?? []).map(normalizeAgent);
   },
   async get(agentId: string) {
-    return normalizeAgent(await api.get<RawAgentIdentity>(`/agent-identities/${agentId}`));
+    return normalizeAgent(
+      await api.get<RawAgentIdentity>(`/agent-identities/${agentId}`),
+    );
   },
   async create(body: CreateAgentIdentityRequest) {
     const created = await api.post<RawAgentIdentity>(
@@ -97,7 +101,10 @@ export const agentIdentityService = {
     );
     return normalizeAgent(created);
   },
-  async updatePermissions(agentId: string, body: UpdateAgentPermissionsRequest) {
+  async updatePermissions(
+    agentId: string,
+    body: UpdateAgentPermissionsRequest,
+  ) {
     const updated = await api.put<RawAgentIdentity>(
       `/agent-identities/${agentId}/permissions`,
       { permissionsJson: JSON.stringify(body.permissions) },
@@ -107,6 +114,11 @@ export const agentIdentityService = {
   async suspend(agentId: string) {
     return normalizeAgent(
       await api.post<RawAgentIdentity>(`/agent-identities/${agentId}/suspend`),
+    );
+  },
+  async resume(agentId: string) {
+    return normalizeAgent(
+      await api.post<RawAgentIdentity>(`/agent-identities/${agentId}/resume`),
     );
   },
   async auditLogs(agentId: string) {
