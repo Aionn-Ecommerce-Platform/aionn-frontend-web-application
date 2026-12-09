@@ -17,6 +17,7 @@ import {
   AdminEmpty,
   AdminHeader,
   AdminPill,
+  CategoryAttributesModal,
   adminPrimaryClass,
 } from "@/features/admin";
 import AuthGuard from "@/components/auth/AuthGuard";
@@ -28,7 +29,6 @@ import type { CategoryTreeNode } from "@/types";
 import { useAuthStore } from "@/stores/auth.store";
 import { useTranslation } from "@/hooks";
 import { hasRole } from "@/shared/lib/role-utils";
-import { CategoryAttributesModal } from "@/features/admin/components/categories/CategoryAttributesModal";
 
 interface CategoryFormData {
   name: string;
