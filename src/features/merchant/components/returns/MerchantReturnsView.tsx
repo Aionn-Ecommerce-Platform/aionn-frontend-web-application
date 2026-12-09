@@ -320,10 +320,10 @@ function MerchantReturnsInner() {
               menuClassName="w-56"
             />
             <ConsoleFilterDropdown
-              label={t("orders.returns.reasonType")}
+              label={t("merchant.returns.colReason")}
               value={reasonFilter}
               options={[
-                { value: "all", label: t("orders.returns.allReasonTypes") },
+                { value: "all", label: t("common.all") },
                 ...RETURN_REASON_TYPES.map((type) => ({
                   value: type,
                   label: t(returnReasonLabelKey(type)),

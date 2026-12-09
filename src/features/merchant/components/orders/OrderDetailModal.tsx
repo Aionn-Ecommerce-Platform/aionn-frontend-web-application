@@ -65,47 +65,72 @@ export function OrderDetailModal({
     });
   });
 
-  const shipment = shipments && shipments.length > 0 ? shipments[0] : null;
+  const shipment = shipments?.find((row) => row.status !== "CANCELLED") ?? null;
   const payment = payments && payments.length > 0 ? payments[0] : null;
   const paymentStatus = payment ? getPaymentStatus(payment.status) : null;
   const createShipmentMutation = useMutation({
-    mutationFn: () => {
-      return shippingService.create({
-        orderId: order.orderId,
-        userId: order.userId,
-        address: {
-          fullName:
-            order.recipientName ??
-            t("merchant.orders.shipReceiverName", {
-              id: order.userId.slice(0, 5),
-            }),
-          phone: order.recipientPhone ?? "0912345678",
-          addressLine: order.recipientAddressLine ?? "79 Đường Láng",
-          wardCode: order.recipientWardCode ?? "",
-          districtId: order.recipientDistrictCode ?? "",
-          provinceCode: order.recipientProvinceCode ?? "",
-          countryCode: order.recipientCountryCode ?? "VN",
-        },
-        items: order.items.map((item) => ({
-          skuId: item.skuId,
-          qty: item.qty,
-        })),
-        codAmount: order.totalAmount,
-        shippingFee: order.shippingFee,
-        currency: order.currency,
-      });
+    mutationFn: async () => {
+      // Normal flow: confirming preparation already creates + registers the shipment.
+      if (order.status === "APPROVED") {
+        await orderService.confirmPreparation(order.orderId);
+      }
+
+      let rows = await shippingService.listByOrder(order.orderId);
+      if (!rows.some((row) => row.status !== "CANCELLED")) {
+        await shippingService.create({
+          orderId: order.orderId,
+          userId: order.userId,
+          address: {
+            fullName:
+              order.recipientName ??
+              t("merchant.orders.shipReceiverName", {
+                id: order.userId.slice(0, 5),
+              }),
+            phone: order.recipientPhone ?? "0912345678",
+            addressLine: order.recipientAddressLine ?? "79 Đường Láng",
+            wardCode: order.recipientWardCode ?? "",
+            districtId: order.recipientDistrictCode ?? "",
+            provinceCode: order.recipientProvinceCode ?? "",
+            countryCode: order.recipientCountryCode ?? "VN",
+          },
+          items: order.items.map((item) => ({
+            skuId: item.skuId,
+            qty: item.qty,
+          })),
+          codAmount: order.totalAmount,
+          shippingFee: order.shippingFee,
+          currency: order.currency,
+        });
+        rows = await shippingService.listByOrder(order.orderId);
+      }
+
+      for (const row of rows) {
+        if (row.status === "REQUESTED") {
+          await shippingService.register(row.shipmentId);
+        }
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
-      toast.success(t("merchant.orders.toastShipmentCreated"));
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
+      toast.success(t("merchant.orders.toastShipmentRegistered"));
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
   const registerShipmentMutation = useMutation({
-    mutationFn: (shipmentId: string) => shippingService.register(shipmentId),
+    mutationFn: async (shipmentId: string) => {
+      // A shipment can only advance with the carrier after the order is in preparation.
+      if (order.status === "APPROVED") {
+        await orderService.confirmPreparation(order.orderId);
+      }
+      return shippingService.register(shipmentId);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
       toast.success(t("merchant.orders.toastShipmentRegistered"));
     },
     onError: (err) => toast.error(getErrorMessage(err)),

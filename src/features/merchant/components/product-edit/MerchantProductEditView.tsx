@@ -13,6 +13,7 @@ import { productService } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
 import { getProductStatus } from "@/lib/domain/status/product";
 import { getErrorMessage } from "@/shared/lib/errors";
+import { confirmWithSwal } from "@/shared/lib/swal";
 import { isVideoUrl } from "@/shared/lib/media";
 import type { Product } from "@/types";
 import { ProductImagesCard, VariantsCard } from "./ProductEditCards";
@@ -71,8 +72,7 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   );
   const [images, setImages] = useState<string[]>(() => product.imageList ?? []);
   const [newVariant, setNewVariant] = useState({
-    attribute: "color",
-    value: "",
+    attributes: [{ attribute: "color", value: "" }],
     price: "",
     weightGram: "",
     lengthCm: "",
@@ -181,7 +181,12 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   }
 
   async function handleRemoveVariant(skuId: string) {
-    if (!confirm(t("merchant.productEdit.confirmRemoveVariant"))) return;
+    const confirmed = await confirmWithSwal({
+      title: t("merchant.productEdit.confirmRemoveVariant"),
+      confirmButtonText: t("common.remove"),
+      cancelButtonText: t("common.cancel"),
+    });
+    if (!confirmed) return;
     setRemovingVariant(skuId);
     try {
       const updated = await productService.removeVariant(productId, skuId);
@@ -197,14 +202,23 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   async function handleAddVariant(): Promise<boolean> {
     const price = parseFloat(newVariant.price);
     const weightGram = parseInt(newVariant.weightGram, 10);
-    if (!newVariant.value.trim() || !Number.isFinite(price) || price <= 0) {
+    const attributes = (newVariant.attributes ?? [])
+      .map((row) => ({ attribute: row.attribute, value: row.value.trim() }))
+      .filter((row) => row.value.length > 0);
+    if (attributes.length === 0 || !Number.isFinite(price) || price <= 0) {
       toast.error(t("merchant.productEdit.errorVariantInputs"));
+      return false;
+    }
+    if (
+      new Set(attributes.map((row) => row.attribute)).size !== attributes.length
+    ) {
+      toast.error(t("merchant.productEdit.errorDuplicateAttribute"));
       return false;
     }
     if (!Number.isFinite(weightGram) || weightGram <= 0) {
       toast.error(
         t("merchant.productNew.errorWeightRequired", {
-          value: newVariant.value,
+          value: attributes.map((row) => row.value).join(" / "),
         }),
       );
       return false;
@@ -219,7 +233,9 @@ function MerchantProductEditForm({ product }: { product: Product }) {
     setAddingVariant(true);
     try {
       const updated = await productService.defineVariant(productId, {
-        attributeValues: { [newVariant.attribute]: newVariant.value.trim() },
+        attributeValues: Object.fromEntries(
+          attributes.map((row) => [row.attribute, row.value]),
+        ),
         price,
         currency: product.variants[0]?.currency ?? "VND",
         weightGram,
@@ -227,8 +243,12 @@ function MerchantProductEditForm({ product }: { product: Product }) {
       });
       applyOptimistic(updated);
       setNewVariant({
-        attribute: newVariant.attribute,
-        value: "",
+        attributes: [
+          {
+            attribute: newVariant.attributes?.[0]?.attribute ?? "color",
+            value: "",
+          },
+        ],
         price: "",
         weightGram: "",
         lengthCm: "",

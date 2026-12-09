@@ -101,6 +101,7 @@ export default function MerchantStorePage({
   const { id } = use(params);
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const user = useAuthStore((s) => s.user);
   const [chatLoading, setChatLoading] = useState(false);
   const [pageState, setPageState] = useState({ search: "", page: 0 });
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -302,7 +303,13 @@ export default function MerchantStorePage({
     }
     setChatLoading(true);
     try {
-      const conv = await conversationService.start({ merchantId: id });
+      const conv = await conversationService.start({
+        merchantId: id,
+        buyerDisplayName: user?.displayName ?? user?.username ?? undefined,
+        buyerAvatarUrl: user?.avatarUrl ?? undefined,
+        merchantDisplayName: merchant?.name,
+        merchantAvatarUrl: merchant?.logoUrl ?? undefined,
+      });
       router.push(`/chat?conversationId=${conv.conversationId}`);
     } catch {
       toast.error(t("merchantStore.chatError"));

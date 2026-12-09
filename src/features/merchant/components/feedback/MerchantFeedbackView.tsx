@@ -112,6 +112,12 @@ function MerchantFeedbackInner({
   const [answerText, setAnswerText] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const { data: merchant } = useQuery({
+    queryKey: ["merchant", "me"],
+    queryFn: () => merchantService.getMine(),
+  });
+  const merchantId = merchant?.merchantId;
+
   const reviewParams = {
     page: reviewPage - 1,
     size: REVIEW_PAGE_SIZE,
@@ -149,12 +155,13 @@ function MerchantFeedbackInner({
     ],
     queryFn: () =>
       questionService.listForMerchant({
+        merchantId: merchantId!,
         answered: questionFilter === "UNANSWERED" ? false : undefined,
         page: questionPage - 1,
         size: QUESTION_PAGE_SIZE,
         search: questionSearch.trim() || undefined,
       }),
-    enabled: tab === "questions",
+    enabled: tab === "questions" && !!merchantId,
   });
 
   const reviews = reviewPageData?.content ?? [];
@@ -182,12 +189,6 @@ function MerchantFeedbackInner({
     enabled: productIds.length > 0,
   });
 
-  const { data: merchant } = useQuery({
-    queryKey: ["merchant", "me"],
-    queryFn: () => merchantService.getMine(),
-  });
-  const merchantId = merchant?.merchantId;
-
   const { data: storefrontStats } = useQuery({
     queryKey: ["merchant-storefront-stats", merchantId],
     queryFn: () => merchantService.getStorefrontStats(merchantId!),
@@ -205,12 +206,24 @@ function MerchantFeedbackInner({
   });
   const { data: questionTotals } = useQuery({
     queryKey: ["merchant-feedback-stats", "questions-total"],
-    queryFn: () => questionService.listForMerchant({ page: 0, size: 1 }),
+    queryFn: () =>
+      questionService.listForMerchant({
+        merchantId: merchantId!,
+        page: 0,
+        size: 1,
+      }),
+    enabled: !!merchantId,
   });
   const { data: questionUnansweredTotals } = useQuery({
     queryKey: ["merchant-feedback-stats", "questions-unanswered"],
     queryFn: () =>
-      questionService.listForMerchant({ page: 0, size: 1, answered: false }),
+      questionService.listForMerchant({
+        merchantId: merchantId!,
+        page: 0,
+        size: 1,
+        answered: false,
+      }),
+    enabled: !!merchantId,
   });
 
   const feedbackStats = [
@@ -302,10 +315,10 @@ function MerchantFeedbackInner({
   }
 
   async function handleAnswer() {
-    if (!answerTarget) return;
+    if (!answerTarget || !merchantId) return;
     setSaving(true);
     try {
-      await questionService.answer(answerTarget, answerText.trim());
+      await questionService.answer(merchantId, answerTarget, answerText.trim());
       toast.success(t("merchantQuestions.answered"));
       setAnswerTarget(null);
       setAnswerText("");
