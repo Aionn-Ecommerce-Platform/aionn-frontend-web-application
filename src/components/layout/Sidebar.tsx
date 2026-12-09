@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/shared/lib/utils";
+import { hasRole } from "@/shared/lib/role-utils";
 import { useTranslation } from "@/hooks";
 import { Avatar } from "@/shared/ui";
 import {
@@ -34,21 +35,25 @@ const menuItems = [
     translationKey: "memberSidebar.paymentMethods",
     href: "/account/payment-methods",
     icon: CreditCard,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.wishlist",
     href: "/account/wishlist",
     icon: Heart,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.orders",
     href: "/orders",
     icon: ShoppingBag,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.vouchers",
     href: "/vouchers",
     icon: Ticket,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.notifications",
@@ -61,6 +66,7 @@ const menuItems = [
     href: "/chat",
     icon: MessageCircle,
     badgeKey: "chat" as const,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.security",
@@ -71,6 +77,7 @@ const menuItems = [
     translationKey: "memberSidebar.agentIdentities",
     href: "/account/agent-identities",
     icon: Bot,
+    buyerOnly: true,
   },
   {
     translationKey: "memberSidebar.kyc",
@@ -103,9 +110,16 @@ export default function Sidebar() {
   const isMerchant = (user?.roles ?? []).some(
     (role) => role.replace(/^ROLE_/, "") === "MERCHANT",
   );
-  const visibleMenuItems = menuItems.filter(
-    (item) => !("merchantOnly" in item) || !item.merchantOnly || isMerchant,
-  );
+  const isBuyer = hasRole(user?.roles ?? [], "BUYER");
+  const visibleMenuItems = menuItems.filter((item) => {
+    if ("merchantOnly" in item && item.merchantOnly && !isMerchant) {
+      return false;
+    }
+    if ("buyerOnly" in item && item.buyerOnly && !isBuyer) {
+      return false;
+    }
+    return true;
+  });
 
   const { data: notifications } = useQuery({
     queryKey: qk.notifications(),
@@ -115,8 +129,8 @@ export default function Sidebar() {
   });
 
   const { data: unreadChat } = useQuery({
-    queryKey: qk.unreadCounts,
-    queryFn: () => conversationService.unreadCounts(),
+    queryKey: qk.unreadCounts("BUYER"),
+    queryFn: () => conversationService.unreadCounts("BUYER"),
     enabled: isAuthenticated,
     refetchInterval: (query) => (query.state.error ? false : 30_000),
   });
