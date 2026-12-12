@@ -18,6 +18,17 @@ interface SocialAuthRequest {
   providerToken: string;
 }
 
+async function fetchCsrfToken(): Promise<string | null> {
+  try {
+    const response = await api.get<{ token: string }>("/auth/csrf", {
+      anonymous: true,
+    });
+    return response?.token || null;
+  } catch {
+    return null;
+  }
+}
+
 export const authService = {
   login(body: LoginRequest) {
     return api.post<AuthTokens>("/auth/login", body, { anonymous: true });
@@ -29,8 +40,16 @@ export const authService = {
     });
   },
 
-  refresh() {
-    return api.post<AuthTokens>("/auth/refresh", {}, { anonymous: true });
+  async refresh() {
+    const csrfToken = await fetchCsrfToken();
+    return api.post<AuthTokens>(
+      "/auth/refresh",
+      {},
+      {
+        anonymous: true,
+        headers: csrfToken ? { "X-XSRF-TOKEN": csrfToken } : undefined,
+      },
+    );
   },
 
   logout() {
