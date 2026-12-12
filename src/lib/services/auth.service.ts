@@ -18,6 +18,24 @@ interface SocialAuthRequest {
   providerToken: string;
 }
 
+const CSRF_TIMEOUT_MS = 5000;
+
+async function fetchCsrfToken(): Promise<string | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), CSRF_TIMEOUT_MS);
+  try {
+    const response = await api.get<{ token: string }>("/auth/csrf", {
+      anonymous: true,
+      signal: controller.signal,
+    });
+    return response?.token || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export const authService = {
   login(body: LoginRequest) {
     return api.post<AuthTokens>("/auth/login", body, { anonymous: true });
@@ -29,8 +47,16 @@ export const authService = {
     });
   },
 
-  refresh() {
-    return api.post<AuthTokens>("/auth/refresh", {}, { anonymous: true });
+  async refresh() {
+    const csrfToken = await fetchCsrfToken();
+    return api.post<AuthTokens>(
+      "/auth/refresh",
+      {},
+      {
+        anonymous: true,
+        headers: csrfToken ? { "X-XSRF-TOKEN": csrfToken } : undefined,
+      },
+    );
   },
 
   logout() {
