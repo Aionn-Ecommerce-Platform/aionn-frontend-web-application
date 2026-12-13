@@ -1,6 +1,7 @@
 "use client";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Package } from "lucide-react";
+import { AlertTriangle, Loader2, Package } from "lucide-react";
 import toast from "react-hot-toast";
 import { AppImage, Badge, Button, Modal } from "@/shared/ui";
 import {
@@ -19,6 +20,25 @@ import { formatCurrency, formatDateTime } from "@/shared/lib/utils";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useTranslation } from "@/hooks";
 import type { Order } from "@/types";
+import { EditShippingModal } from "./EditShippingModal";
+
+function shippingErrorMessage(
+  err: unknown,
+  t: (key: string) => string,
+): string {
+  const raw = getErrorMessage(err);
+  if (/CircuitBreaker|shipping-carrier|carrier .*failed|SHIPMENT_CARRIER/i.test(raw)) {
+    return t("merchant.orders.shipmentCarrierUnavailable");
+  }
+  if (
+    /no matching (ward|province)|province not found|ward.*invalid|ph\u01b0\u1eddng\/x\u00e3/i.test(
+      raw,
+    )
+  ) {
+    return t("merchant.orders.shipmentAddressMismatch");
+  }
+  return raw;
+}
 
 export function OrderDetailModal({
   order,
@@ -29,7 +49,10 @@ export function OrderDetailModal({
 }) {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
-  const status = getOrderStatus(order.status);
+  const [currentStatus, setCurrentStatus] = useState(order.status);
+  const [editingShipping, setEditingShipping] = useState(false);
+  const [shipmentError, setShipmentError] = useState<string | null>(null);
+  const status = getOrderStatus(currentStatus);
 
   const { data: shipments, isLoading: loadingShipments } = useQuery({
     queryKey: qk.shipments(order.orderId),
@@ -68,13 +91,9 @@ export function OrderDetailModal({
   const shipment = shipments?.find((row) => row.status !== "CANCELLED") ?? null;
   const payment = payments && payments.length > 0 ? payments[0] : null;
   const paymentStatus = payment ? getPaymentStatus(payment.status) : null;
+
   const createShipmentMutation = useMutation({
     mutationFn: async () => {
-      // Normal flow: confirming preparation already creates + registers the shipment.
-      if (order.status === "APPROVED") {
-        await orderService.confirmPreparation(order.orderId);
-      }
-
       let rows = await shippingService.listByOrder(order.orderId);
       if (!rows.some((row) => row.status !== "CANCELLED")) {
         await shippingService.create({
@@ -111,27 +130,59 @@ export function OrderDetailModal({
       }
     },
     onSuccess: () => {
+      setShipmentError(null);
       qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
       toast.success(t("merchant.orders.toastShipmentRegistered"));
+    },
+    onError: (err) => {
+      const message = shippingErrorMessage(err, t);
+      setShipmentError(message);
+      toast.error(message);
+    },
+  });
+
+  const registerShipmentMutation = useMutation({
+    mutationFn: (shipmentId: string) => shippingService.register(shipmentId),
+    onSuccess: () => {
+      setShipmentError(null);
+      qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
+      toast.success(t("merchant.orders.toastShipmentRegistered"));
+    },
+    onError: (err) => {
+      const message = shippingErrorMessage(err, t);
+      setShipmentError(message);
+      toast.error(message);
+    },
+  });
+
+  const confirmMutation = useMutation({
+    mutationFn: () => orderService.confirmPreparation(order.orderId),
+    onSuccess: () => {
+      setCurrentStatus("PREPARING");
+      setShipmentError(null);
+      qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
+      toast.success(t("merchant.orders.toastConfirmed"));
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
-  const registerShipmentMutation = useMutation({
-    mutationFn: async (shipmentId: string) => {
-      // A shipment can only advance with the carrier after the order is in preparation.
-      if (order.status === "APPROVED") {
-        await orderService.confirmPreparation(order.orderId);
-      }
-      return shippingService.register(shipmentId);
-    },
+  const rejectMutation = useMutation({
+    mutationFn: () =>
+      orderService.rejectByMerchant(
+        order.orderId,
+        t("merchant.orders.rejectReasonDefault"),
+      ),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
-      toast.success(t("merchant.orders.toastShipmentRegistered"));
+      toast.success(t("merchant.orders.toastRejected"));
+      onClose();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -145,6 +196,13 @@ export function OrderDetailModal({
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
+
+  const busy =
+    confirmMutation.isPending ||
+    rejectMutation.isPending ||
+    createShipmentMutation.isPending ||
+    registerShipmentMutation.isPending ||
+    completeOrderMutation.isPending;
 
   return (
     <Modal
@@ -190,7 +248,7 @@ export function OrderDetailModal({
               variant={status?.variant ?? "default"}
               className="!mt-1 !rounded-full !px-3 !py-1 !text-xs"
             >
-              {status ? t(status.labelKey) : order.status}
+              {status ? t(status.labelKey) : currentStatus}
             </Badge>
           </div>
         </div>
@@ -410,71 +468,109 @@ export function OrderDetailModal({
                   </div>
                 )}
               </div>
-
-              <div className="flex gap-2">
-                {shipment.status === "REQUESTED" && (
-                  <Button
-                    size="sm"
-                    loading={registerShipmentMutation.isPending}
-                    onClick={() =>
-                      registerShipmentMutation.mutate(shipment.shipmentId)
-                    }
-                  >
-                    {t("merchant.orders.btnRegisterCarrier")}
-                  </Button>
-                )}
-              </div>
             </div>
           ) : (
             <div className="space-y-2">
               <p className="text-sm text-gray-500">
                 {t("merchant.orders.shipmentEmpty")}
               </p>
-              {(order.status === "PREPARING" ||
-                order.status === "APPROVED") && (
-                <Button
-                  size="sm"
-                  loading={createShipmentMutation.isPending}
-                  onClick={() => createShipmentMutation.mutate()}
-                >
-                  {t("merchant.orders.btnCreateShipment")}
-                </Button>
+              {currentStatus === "PREPARING" && (
+                <p className="text-xs text-amber-600">
+                  {t("merchant.orders.shipmentRetryHint")}
+                </p>
               )}
             </div>
           )}
         </div>
 
-        {(order.status === "SHIPPED" ||
-          order.status === "DELIVERED" ||
-          (shipment &&
-            shipment.status === "DELIVERED" &&
-            order.status !== "COMPLETED")) && (
-          <div className="border-t border-gray-300 pt-4 flex justify-between items-center bg-green-50 p-4 rounded-md">
-            <div>
-              <p className="text-sm font-semibold text-green-800">
-                {t("merchant.orders.completeBoxTitle")}
-              </p>
-              <p className="text-xs text-green-600">
-                {t("merchant.orders.completeBoxDesc")}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              loading={completeOrderMutation.isPending}
-              onClick={() => completeOrderMutation.mutate()}
-            >
-              {t("merchant.orders.btnComplete")}
-            </Button>
+        <div className="border-t border-gray-300 pt-4">
+          <div className="flex flex-wrap justify-end gap-2">
+            {currentStatus === "APPROVED" && (
+              <>
+                <Button
+                  variant="success"
+                  onClick={() => confirmMutation.mutate()}
+                  loading={confirmMutation.isPending}
+                  disabled={busy}
+                >
+                  {t("merchant.orders.btnConfirm")}
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => rejectMutation.mutate()}
+                  loading={rejectMutation.isPending}
+                  disabled={busy}
+                >
+                  {t("merchant.orders.btnReject")}
+                </Button>
+              </>
+            )}
+            {(currentStatus === "APPROVED" ||
+              currentStatus === "PREPARING") && (
+              <Button
+                variant="outline"
+                onClick={() => setEditingShipping(true)}
+                disabled={busy}
+              >
+                {t("merchant.orders.btnEditShipping")}
+              </Button>
+            )}
+            {currentStatus === "PREPARING" && !shipment && (
+              <Button
+                onClick={() => createShipmentMutation.mutate()}
+                loading={createShipmentMutation.isPending}
+                disabled={busy}
+              >
+                {shipmentError
+                  ? t("merchant.orders.btnRetryShipment")
+                  : t("merchant.orders.btnCreateShipment")}
+              </Button>
+            )}
+            {shipment?.status === "REQUESTED" && (
+              <Button
+                onClick={() =>
+                  registerShipmentMutation.mutate(shipment.shipmentId)
+                }
+                loading={registerShipmentMutation.isPending}
+                disabled={busy}
+              >
+                {t("merchant.orders.btnRegisterCarrier")}
+              </Button>
+            )}
+            {(currentStatus === "SHIPPED" ||
+              currentStatus === "DELIVERED" ||
+              (shipment?.status === "DELIVERED" &&
+                currentStatus !== "COMPLETED")) && (
+              <Button
+                variant="success"
+                onClick={() => completeOrderMutation.mutate()}
+                loading={completeOrderMutation.isPending}
+                disabled={busy}
+              >
+                {t("merchant.orders.btnComplete")}
+              </Button>
+            )}
           </div>
-        )}
-
-        <div className="border-t border-gray-300 pt-4 flex justify-end">
-          <Button variant="outline" onClick={onClose}>
-            {t("merchant.orders.btnClose")}
-          </Button>
+          {shipmentError && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>{shipmentError}</span>
+            </div>
+          )}
         </div>
       </div>
+
+      {editingShipping && (
+        <EditShippingModal
+          order={order}
+          onClose={() => setEditingShipping(false)}
+          onSuccess={() => {
+            setEditingShipping(false);
+            qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
+            qc.invalidateQueries({ queryKey: ["orders"] });
+          }}
+        />
+      )}
     </Modal>
   );
 }

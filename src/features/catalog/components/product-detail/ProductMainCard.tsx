@@ -59,6 +59,7 @@ interface Props {
   quantity: number;
   setQuantity: (value: number) => void;
   adding: boolean;
+  buying: boolean;
   handleAddToCart: () => void;
   handleBuyNow: () => void;
   purchaseBlocked?: boolean;
@@ -139,6 +140,7 @@ export default function ProductMainCard(props: Props) {
     quantity,
     setQuantity,
     adding,
+    buying,
     handleAddToCart,
     handleBuyNow,
     purchaseBlocked = false,
@@ -769,19 +771,33 @@ export default function ProductMainCard(props: Props) {
                   className="h-12 flex-1 rounded-xl border border-purple-500/40 bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 text-white hover:from-purple-600 hover:via-fuchsia-500 hover:to-indigo-600 font-bold transition-all duration-200 shadow-lg shadow-purple-600/25 hover:shadow-purple-600/40 cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base select-none"
                   onClick={handleBuyNow}
                   disabled={
-                    adding ||
+                    buying ||
                     (Boolean(currentVariant) && stock !== null && stock <= 0)
                   }
                 >
-                  <Zap
-                    size={17}
-                    className="mr-2 text-current fill-current shrink-0"
-                  />
-                  <span>
-                    {Boolean(currentVariant) && stock !== null && stock <= 0
-                      ? t("productDetail.outOfStock")
-                      : t("products.buyNow")}
-                  </span>
+                  {buying ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2
+                        size={18}
+                        className="animate-spin text-current"
+                      />
+                      <span>{t("common.loading")}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <Zap
+                        size={17}
+                        className="mr-2 text-current fill-current shrink-0"
+                      />
+                      <span>
+                        {Boolean(currentVariant) &&
+                        stock !== null &&
+                        stock <= 0
+                          ? t("productDetail.outOfStock")
+                          : t("products.buyNow")}
+                      </span>
+                    </>
+                  )}
                 </button>{" "}
               </div>
             )}

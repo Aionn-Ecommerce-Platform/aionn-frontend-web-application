@@ -132,10 +132,26 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  href="/policy/seller-terms"
+                  className="hover:text-white transition-colors"
+                >
+                  {t("footer.sellerTerms")}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/privacy"
                   className="hover:text-white transition-colors"
                 >
                   {t("footer.privacy")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/policy/returns"
+                  className="hover:text-white transition-colors"
+                >
+                  {t("footer.returnPolicy")}
                 </Link>
               </li>
             </ul>

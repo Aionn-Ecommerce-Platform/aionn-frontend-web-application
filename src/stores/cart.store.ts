@@ -27,6 +27,7 @@ interface CartState {
   totalAmount: () => number;
   addItem: (item: CartItem) => Promise<void>;
   removeItem: (skuId: string) => Promise<void>;
+  removePurchasedItems: (skuIds: string[]) => void;
   updateQuantity: (skuId: string, qty: number) => Promise<void>;
   setVoucher: (slot: VoucherSlot, code: string) => void;
   setShopVoucher: (merchantId: string, code: string) => void;
@@ -239,6 +240,23 @@ export const useCartStore = create<CartState>()((set, get) => ({
       toast.error(getErrorMessage(err));
       throw err;
     }
+  },
+
+  removePurchasedItems: (skuIds) => {
+    if (skuIds.length === 0) return;
+    const purchased = new Set(skuIds);
+    set((state) => {
+      const nextItems = state.items.filter(
+        (item) => !purchased.has(item.skuId),
+      );
+      return {
+        items: nextItems,
+        shopVoucherCodes: pruneShopVoucherCodes(
+          state.shopVoucherCodes,
+          nextItems,
+        ),
+      };
+    });
   },
 
   updateQuantity: async (skuId, qty) => {

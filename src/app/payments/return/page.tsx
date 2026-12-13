@@ -68,10 +68,28 @@ function PaymentReturnInner() {
     if (!effectivePaymentId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let syncedOnce = false;
 
     const tick = async () => {
       try {
-        const result = await paymentService.get(effectivePaymentId);
+        let result = await paymentService.get(effectivePaymentId);
+        // A Stripe payment that went through a 3D Secure challenge only flips
+        // to PAID after the backend asks Stripe for the final status. Do that
+        // once per visit so refreshing this page still resolves the order.
+        if (
+          !cancelled &&
+          !syncedOnce &&
+          result.gateway === "STRIPE" &&
+          result.status !== "PAID" &&
+          result.status !== "FAILED" &&
+          result.status !== "REFUNDED"
+        ) {
+          syncedOnce = true;
+          const synced = await paymentService
+            .sync(effectivePaymentId)
+            .catch(() => null);
+          if (synced) result = synced;
+        }
         if (cancelled) return;
         setPayment(result);
         setAttempts((n) => n + 1);

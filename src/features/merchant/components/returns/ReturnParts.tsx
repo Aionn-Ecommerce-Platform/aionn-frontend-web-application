@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
-import { Check, Eye, PackageCheck, Play, Truck, X } from "lucide-react";
+import { Eye, Play } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, Badge, ImageLightbox, Modal } from "@/shared/ui";
-import { orderReturnService, shippingService, warehouseService } from "@/lib/services";
+import { Button, Badge, ImageLightbox, Modal, Select } from "@/shared/ui";
+import { orderReturnService, orderService, shippingService, warehouseService } from "@/lib/services";
+import { qk } from "@/lib/query-keys";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime, formatCurrency } from "@/shared/lib/utils";
 import { isVideoUrl } from "@/shared/lib/media";
@@ -63,6 +64,23 @@ const statusLabelKey: Record<ReturnStatus, string> = {
   CANCELLED: "merchant.returns.status.cancelled",
 };
 
+const REFUND_STATUS_LABEL: Record<string, string> = {
+  PENDING: "merchant.returns.refundStatusPending",
+  REFUNDED: "merchant.returns.refundStatusRefunded",
+  FAILED: "merchant.returns.refundStatusFailed",
+  NOT_REQUIRED: "merchant.returns.refundStatusNotRequired",
+};
+
+const REFUND_STATUS_VARIANT: Record<
+  string,
+  "default" | "warning" | "success" | "danger"
+> = {
+  PENDING: "warning",
+  REFUNDED: "success",
+  FAILED: "danger",
+  NOT_REQUIRED: "default",
+};
+
 const pickupStatusKey: Record<string, string> = {
   REQUESTED: "merchant.returns.pickupStatusRequested",
   REGISTERED: "merchant.returns.pickupStatusRegistered",
@@ -75,28 +93,24 @@ const pickupStatusKey: Record<string, string> = {
   CANCELLED: "merchant.returns.pickupStatusCancelled",
 };
 
-function pickupBadgeClass(status: string) {
-  if (status === "DELIVERED") {
-    return "border-emerald-400/30 bg-emerald-400/10 text-emerald-300";
-  }
-  if (status === "DELIVERY_FAILED" || status === "RETURNED") {
-    return "border-rose-400/30 bg-rose-400/10 text-rose-300";
-  }
-  if (status === "CANCELLED") {
-    return "border-slate-500/40 bg-white/5 text-slate-300";
-  }
-  if (status === "REQUESTED") {
-    return "border-amber-400/30 bg-amber-400/10 text-amber-300";
-  }
-  return "border-sky-400/30 bg-sky-400/10 text-sky-300";
+function pickupBadgeVariant(
+  status: string,
+): "default" | "info" | "success" | "warning" | "danger" {
+  if (status === "DELIVERED") return "success";
+  if (status === "DELIVERY_FAILED" || status === "RETURNED") return "danger";
+  if (status === "REQUESTED") return "warning";
+  if (status === "CANCELLED") return "default";
+  return "info";
 }
 
 function ReturnPickupPanel({
   rtn,
   onChanged,
+  onStatusChange,
 }: {
   rtn: OrderReturn;
   onChanged?: () => void;
+  onStatusChange?: (status: string | null) => void;
 }) {
   const { t, locale } = useTranslation();
   const queryClient = useQueryClient();
@@ -105,10 +119,24 @@ function ReturnPickupPanel({
   const { data: pickups, isLoading } = useQuery({
     queryKey: ["return-pickups", rtn.returnId],
     queryFn: () => shippingService.listByReturn(rtn.returnId),
+    refetchInterval: (query) => {
+      const active = query.state.data?.find(
+        (item) => item.status !== "CANCELLED",
+      );
+      if (!active) return false;
+      return active.status === "DELIVERED" ||
+        active.status === "RETURNED"
+        ? false
+        : 15000;
+    },
   });
   const pickup: Shipment | undefined = pickups?.find(
     (item) => item.status !== "CANCELLED",
   );
+
+  useEffect(() => {
+    onStatusChange?.(pickup?.status ?? null);
+  }, [pickup?.status, onStatusChange]);
 
   const refresh = () => {
     queryClient.invalidateQueries({
@@ -176,14 +204,16 @@ function ReturnPickupPanel({
 
   if (!pickup) {
     return (
-      <div className="space-y-3">
+      <div className="rounded-xl border border-gray-200 bg-gray-100 p-4">
         <p className="text-sm text-gray-600">
           {t("merchant.returns.pickupEmpty")}
         </p>
         {rtn.status === "APPROVED" && (
-          <Button onClick={book} loading={busy}>
-            {t("merchant.returns.pickupConfirm")}
-          </Button>
+          <div className="mt-3 flex justify-end">
+            <Button onClick={book} loading={busy}>
+              {t("merchant.returns.pickupConfirm")}
+            </Button>
+          </div>
         )}
       </div>
     );
@@ -194,93 +224,65 @@ function ReturnPickupPanel({
   const canRegister = pickup.status === "REQUESTED";
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${pickupBadgeClass(pickup.status)}`}
-        >
-          {t(pickupStatusKey[pickup.status] ?? "merchant.returns.pickupStatus")}
-        </span>
-        {pickup.shippingFee > 0 && (
-          <span className="text-xs text-gray-500">
-            {t("merchant.returns.pickupFee")}:{" "}
-            {formatCurrency(pickup.shippingFee, pickup.currency, locale)}
+    <div className="rounded-xl border border-gray-200 bg-gray-100 p-4">
+      <div className="space-y-2 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-500">
+            {t("merchant.returns.pickupShipmentId")}
           </span>
+          <span className="font-mono text-gray-900">{pickup.shipmentId}</span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-500">
+            {t("merchant.returns.pickupTracking")}
+          </span>
+          <span className="font-mono font-semibold text-gray-900">
+            {pickup.trackingCode ||
+              t("merchant.returns.trackingNotRegistered")}
+          </span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-500">
+            {t("merchant.returns.pickupStatusRow")}
+          </span>
+          <Badge variant={pickupBadgeVariant(pickup.status)}>
+            {t(pickupStatusKey[pickup.status] ?? "merchant.returns.pickupStatus")}
+          </Badge>
+        </div>
+        {pickup.shippingFee > 0 && (
+          <div className="flex justify-between gap-3">
+            <span className="text-gray-500">
+              {t("merchant.returns.pickupFee")}
+            </span>
+            <span className="font-semibold text-gray-900">
+              {formatCurrency(pickup.shippingFee, pickup.currency, locale)}
+            </span>
+          </div>
         )}
       </div>
-      {pickup.trackingCode && (
-        <p className="text-sm text-gray-700">
-          {t("merchant.returns.pickupTracking")}:{" "}
-          <span className="font-mono font-semibold">{pickup.trackingCode}</span>
-        </p>
+      {(canRegister || cancellable) && (
+        <div className="mt-3 flex justify-end gap-2">
+          {canRegister && (
+            <Button size="sm" onClick={register} loading={busy}>
+              {t("merchant.returns.pickupRegister")}
+            </Button>
+          )}
+          {cancellable && (
+            <Button size="sm" variant="outline" onClick={cancel} loading={busy}>
+              {t("merchant.returns.pickupCancel")}
+            </Button>
+          )}
+        </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        {canRegister && (
-          <Button size="sm" onClick={register} loading={busy}>
-            {t("merchant.returns.pickupRegister")}
-          </Button>
-        )}
-        {cancellable && (
-          <Button size="sm" variant="outline" onClick={cancel} loading={busy}>
-            {t("merchant.returns.pickupCancel")}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }
 
-export function ReturnPickupModal({
-  rtn,
-  onClose,
-  onSuccess,
-}: {
-  rtn: OrderReturn;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      title={t("merchant.returns.pickupTitle")}
-    >
-      <div className="space-y-4">
-        <p className="text-sm text-gray-600">
-          {t("merchant.returns.pickupDesc")}
-        </p>
-        <div className="rounded-lg bg-gray-50 p-3 text-sm">
-          <p className="text-gray-500">
-            {t("merchant.returns.pickupWarehouse")}
-          </p>
-          <p className="mt-1 font-mono font-semibold text-gray-900">
-            {rtn.returnWarehouseId ?? t("merchant.returns.pickupMissingWarehouse")}
-          </p>
-        </div>
-        <ReturnPickupPanel rtn={rtn} onChanged={onSuccess} />
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={onClose}>
-            {t("merchant.returns.btnClose")}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
 export function ReturnRow({
   rtn,
-  onApprove,
-  onReject,
-  onReceive,
-  onPickup,
   onDetail,
 }: {
   rtn: OrderReturn;
-  onApprove: () => void;
-  onReject: () => void;
-  onReceive: () => void;
-  onPickup: () => void;
   onDetail: () => void;
 }) {
   const { t, locale } = useTranslation();
@@ -316,51 +318,7 @@ export function ReturnRow({
         </span>
       </td>
       <td className="px-4 py-3">
-        <div className="flex items-center justify-center gap-1">
-          {rtn.status === "REQUESTED" && (
-            <>
-              <button
-                type="button"
-                onClick={onApprove}
-                className="rounded-lg p-1.5 text-emerald-400 transition-colors hover:bg-emerald-500/10 hover:text-emerald-300"
-                title={t("merchant.returns.btnApprove")}
-                aria-label={t("merchant.returns.btnApprove")}
-              >
-                <Check size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={onReject}
-                className="rounded-lg p-1.5 text-rose-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
-                title={t("merchant.returns.btnReject")}
-                aria-label={t("merchant.returns.btnReject")}
-              >
-                <X size={15} />
-              </button>
-            </>
-          )}
-          {rtn.status === "APPROVED" && (
-            <>
-              <button
-                type="button"
-                onClick={onPickup}
-                className="rounded-lg p-1.5 text-sky-400 transition-colors hover:bg-sky-500/10 hover:text-sky-300"
-                title={t("merchant.returns.btnBookPickup")}
-                aria-label={t("merchant.returns.btnBookPickup")}
-              >
-                <Truck size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={onReceive}
-                className="rounded-lg p-1.5 text-emerald-400 transition-colors hover:bg-emerald-500/10 hover:text-emerald-300"
-                title={t("merchant.returns.btnItemReceived")}
-                aria-label={t("merchant.returns.btnItemReceived")}
-              >
-                <PackageCheck size={15} />
-              </button>
-            </>
-          )}
+        <div className="flex items-center justify-center">
           <button
             type="button"
             onClick={onDetail}
@@ -379,12 +337,18 @@ export function ReturnRow({
 export function ReturnDetailModal({
   rtn,
   onClose,
+  onChanged,
 }: {
   rtn: OrderReturn;
   onClose: () => void;
+  onChanged?: () => void;
 }) {
   const { t, locale } = useTranslation();
   const [preview, setPreview] = useState<string | null>(null);
+  const [pickupStatus, setPickupStatus] = useState<string | null>(null);
+  const [subModal, setSubModal] = useState<"approve" | "reject" | "receive" | null>(
+    null,
+  );
   const evidence = rtn.evidenceUrls?.length
     ? rtn.evidenceUrls
     : rtn.evidenceUrl
@@ -395,7 +359,9 @@ export function ReturnDetailModal({
     <>
       <Modal
         isOpen
-        onClose={onClose}
+        onClose={() => {
+          if (!preview && !subModal) onClose();
+        }}
         title={t("merchant.returns.detailTitle")}
         size="full"
       >
@@ -544,20 +510,112 @@ export function ReturnDetailModal({
             </span>
           </div>
 
-          <div>
-            <h4 className="mb-2 font-semibold text-gray-900">
-              {t("merchant.returns.pickupStatus")}
-            </h4>
-            <ReturnPickupPanel rtn={rtn} />
-          </div>
+          {rtn.refundStatus && rtn.refundStatus !== "NOT_REQUIRED" && (
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-gray-600">
+                {t("merchant.returns.refundStatusLabel")}
+              </span>
+              <Badge
+                variant={
+                  rtn.status === "APPROVED" && rtn.refundStatus === "PENDING"
+                    ? "warning"
+                    : (REFUND_STATUS_VARIANT[rtn.refundStatus] ?? "default")
+                }
+              >
+                {rtn.status === "APPROVED" && rtn.refundStatus === "PENDING"
+                  ? t("merchant.returns.refundStatusWaitingReturn")
+                  : t(
+                      REFUND_STATUS_LABEL[rtn.refundStatus] ??
+                        "merchant.returns.refundStatusPending",
+                    )}
+              </Badge>
+            </div>
+          )}
 
-          <div className="flex justify-end border-t border-gray-300 pt-4">
-            <Button variant="outline" onClick={onClose}>
-              {t("merchant.returns.btnClose")}
-            </Button>
+          {rtn.refundFailureReason && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              <span className="font-semibold">
+                {t("merchant.returns.refundFailureReasonLabel")}
+              </span>{" "}
+              {rtn.refundFailureReason}
+            </div>
+          )}
+
+          {(rtn.status === "APPROVED" ||
+            rtn.status === "ITEM_RECEIVED") && (
+            <div>
+              <h4 className="mb-2 font-semibold text-gray-900">
+                {t("merchant.returns.pickupStatus")}
+              </h4>
+              <ReturnPickupPanel
+                rtn={rtn}
+                onChanged={onChanged}
+                onStatusChange={setPickupStatus}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-gray-300 pt-4">
+            {rtn.status === "REQUESTED" && (
+              <>
+                <Button
+                  variant="success"
+                  onClick={() => setSubModal("approve")}
+                >
+                  {t("merchant.returns.btnApprove")}
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => setSubModal("reject")}
+                >
+                  {t("merchant.returns.btnReject")}
+                </Button>
+              </>
+            )}
+            {rtn.status === "APPROVED" && pickupStatus === "DELIVERED" && (
+              <Button
+                variant="success"
+                onClick={() => setSubModal("receive")}
+              >
+                {t("merchant.returns.btnItemReceived")}
+              </Button>
+            )}
           </div>
         </div>
       </Modal>
+      {subModal === "approve" && (
+        <ApproveModal
+          rtn={rtn}
+          onClose={() => setSubModal(null)}
+          onSuccess={() => {
+            setSubModal(null);
+            onChanged?.();
+            onClose();
+          }}
+        />
+      )}
+      {subModal === "reject" && (
+        <RejectModal
+          rtn={rtn}
+          onClose={() => setSubModal(null)}
+          onSuccess={() => {
+            setSubModal(null);
+            onChanged?.();
+            onClose();
+          }}
+        />
+      )}
+      {subModal === "receive" && (
+        <ReceiveModal
+          rtn={rtn}
+          onClose={() => setSubModal(null)}
+          onSuccess={() => {
+            setSubModal(null);
+            onChanged?.();
+            onClose();
+          }}
+        />
+      )}
       <ImageLightbox
         src={preview}
         alt={t("merchant.returns.viewEvidence")}
@@ -567,7 +625,7 @@ export function ReturnDetailModal({
   );
 }
 
-export function ApproveModal({
+function ApproveModal({
   rtn,
   onClose,
   onSuccess,
@@ -577,8 +635,10 @@ export function ApproveModal({
   onSuccess: () => void;
 }) {
   const { t } = useTranslation();
-  const [refundAmount, setRefundAmount] = useState("");
-  const [currency, setCurrency] = useState("VND");
+  const [refundAmount, setRefundAmount] = useState(
+    rtn.refundAmount != null ? String(rtn.refundAmount) : "",
+  );
+  const [currency, setCurrency] = useState(rtn.currency ?? "VND");
   const [warehouseId, setWarehouseId] = useState(
     rtn.returnWarehouseId ?? "",
   );
@@ -589,12 +649,22 @@ export function ApproveModal({
   });
   const warehouses = warehousePage?.content ?? [];
 
+  // Returns default to the warehouse that fulfilled the order; the select is
+  // only an override for exceptions (closed warehouse, stock consolidation).
+  const { data: order } = useQuery({
+    queryKey: qk.order(rtn.orderId),
+    queryFn: () => orderService.get(rtn.orderId),
+  });
+  const originalWarehouseId =
+    order?.items.find((item) => item.warehouseId)?.warehouseId ?? null;
+  const effectiveWarehouseId = warehouseId || originalWarehouseId || "";
+
   const mutation = useMutation({
     mutationFn: () =>
       orderReturnService.approve(rtn.returnId, {
         refundAmount: Number(refundAmount),
         currency,
-        returnWarehouseId: warehouseId.trim() || null,
+        returnWarehouseId: effectiveWarehouseId || null,
       }),
     onSuccess: () => {
       toast.success(t("merchant.returns.toastApproved"));
@@ -608,83 +678,97 @@ export function ApproveModal({
       isOpen
       onClose={onClose}
       title={t("merchant.returns.approveModalTitle")}
+      size="lg"
     >
-      <div className="space-y-4">
-        <div className="bg-gray-50 rounded-lg p-3 text-xs space-y-1">
-          <div>
-            <Badge
-              variant="info"
-              className={returnReasonBadgeClass(rtn.reasonType)}
-            >
-              {t(returnReasonLabelKey(rtn.reasonType))}
-            </Badge>
+      <div className="space-y-5">
+        <section className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                {t("merchant.returns.orderLabel")}
+              </p>
+              <p className="mt-1 break-all font-mono text-sm font-semibold text-gray-900">
+                {rtn.orderId}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                {t("merchant.returns.reasonTypeLabel")}
+              </p>
+              <div className="mt-1">
+                <Badge
+                  variant="info"
+                  className={returnReasonBadgeClass(rtn.reasonType)}
+                >
+                  {t(returnReasonLabelKey(rtn.reasonType))}
+                </Badge>
+              </div>
+            </div>
           </div>
-          <p className="text-gray-700">
-            <span className="text-gray-500">
+          <div className="mt-4 border-t border-gray-200 pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
               {t("merchant.returns.reasonLabel")}
-            </span>{" "}
-            {rtn.reason}
-          </p>
-          <p className="text-gray-700">
-            <span className="text-gray-500">
-              {t("merchant.returns.orderLabel")}:
-            </span>{" "}
-            <span className="font-mono">{rtn.orderId}</span>
-          </p>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-2">
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.returns.fieldRefundAmount")}
-            </label>
-            <input
-              type="number"
-              min="0"
-              value={refundAmount}
-              onChange={(e) => setRefundAmount(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-              placeholder="0"
-            />
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-gray-700">
+              {rtn.reason}
+            </p>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.returns.fieldCurrency")}
-            </label>
-            <input
-              type="text"
-              maxLength={3}
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm uppercase focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
+        </section>
+
+        <section className="space-y-3">
+          <h4 className="text-sm font-semibold text-gray-900">
+            {t("merchant.returns.refundSectionTitle")}
+          </h4>
+          <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                {t("merchant.returns.fieldRefundAmount")}
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className="w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm transition-all focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                {t("merchant.returns.fieldCurrency")}
+              </label>
+              <input
+                type="text"
+                maxLength={3}
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                className="w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-sm font-medium uppercase text-gray-900 shadow-sm transition-all focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+              />
+            </div>
           </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            {t("merchant.returns.fieldWarehouse")}
-          </label>
-          <select
-            value={warehouseId}
-            onChange={(e) => setWarehouseId(e.target.value)}
-            disabled={warehousesLoading}
-            className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm bg-white focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          >
-            <option value="">
-              {warehousesLoading
+        </section>
+
+        <section>
+          <Select
+            label={t("merchant.returns.fieldWarehouse")}
+            value={effectiveWarehouseId}
+            onChange={setWarehouseId}
+            options={warehouses.map((warehouse) => ({
+              value: warehouse.warehouseId,
+              label: warehouse.address ?? warehouse.warehouseId,
+            }))}
+            placeholder={
+              warehousesLoading
                 ? "…"
-                : t("merchant.returns.pickupMissingWarehouse")}
-            </option>
-            {warehouses.map((warehouse) => (
-              <option key={warehouse.warehouseId} value={warehouse.warehouseId}>
-                {warehouse.address ?? warehouse.warehouseId}
-                {warehouse.pickupName ? ` · ${warehouse.pickupName}` : ""}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-gray-400 mt-1">
-            {t("merchant.returns.warehouseHint")}
-          </p>
-        </div>
+                : warehouses.length === 0
+                  ? t("merchant.returns.noWarehouseOption")
+                  : t("merchant.returns.selectWarehousePlaceholder")
+            }
+            disabled={warehousesLoading || warehouses.length === 0}
+            required
+          />
+        </section>
+
         <div className="flex justify-end gap-2">
           <Button
             variant="outline"
@@ -694,9 +778,14 @@ export function ApproveModal({
             {t("merchant.returns.btnCancel")}
           </Button>
           <Button
+            variant="success"
             onClick={() => mutation.mutate()}
             loading={mutation.isPending}
-            disabled={!refundAmount || Number(refundAmount) < 0}
+            disabled={
+              !refundAmount ||
+              Number(refundAmount) < 0 ||
+              !effectiveWarehouseId
+            }
           >
             {t("merchant.returns.btnApprove")}
           </Button>
@@ -706,7 +795,7 @@ export function ApproveModal({
   );
 }
 
-export function RejectModal({
+function RejectModal({
   rtn,
   onClose,
   onSuccess,
@@ -766,7 +855,7 @@ export function RejectModal({
   );
 }
 
-export function ReceiveModal({
+function ReceiveModal({
   rtn,
   onClose,
   onSuccess,
@@ -797,6 +886,9 @@ export function ReceiveModal({
       <div className="space-y-4">
         <p className="text-xs text-gray-600">
           {t("merchant.returns.receiveHint")}
+        </p>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+          {t("merchant.returns.receiveRefundHint")}
         </p>
         <textarea
           value={condition}

@@ -19,7 +19,12 @@ import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime } from "@/shared/lib/utils";
 import { useTranslation } from "@/hooks";
 
-const DOCUMENT_TYPES: LegalDocumentType[] = ["terms", "privacy"];
+const DOCUMENT_TYPES: LegalDocumentType[] = [
+  "terms",
+  "privacy",
+  "seller-terms",
+  "returns-policy",
+];
 const LOCALES = ["vi", "en"] as const;
 
 const EMPTY_FORM: UpdateLegalDocumentInput = {

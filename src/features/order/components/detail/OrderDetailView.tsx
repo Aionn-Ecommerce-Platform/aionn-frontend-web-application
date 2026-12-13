@@ -111,6 +111,9 @@ function OrderDetailInner({ id }: { id: string }) {
   const { data: order, isLoading } = useQuery({
     queryKey: qk.order(id),
     queryFn: () => orderService.get(id),
+    // A just-placed online order is PENDING until the payment event approves it.
+    refetchInterval: (query) =>
+      query.state.data?.status === "PENDING" ? 3000 : false,
   });
 
   const { data: myReturns, isLoading: returnsLoading } = useQuery({

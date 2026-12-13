@@ -44,5 +44,6 @@ export interface Payment {
   failedAt: string | null;
 
   redirectUrl: string | null;
+  clientSecret: string | null;
   refundEligible?: boolean;
 }

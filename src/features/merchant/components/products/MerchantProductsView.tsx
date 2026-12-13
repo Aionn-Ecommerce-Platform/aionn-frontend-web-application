@@ -126,7 +126,7 @@ function MerchantProductsInner() {
     enabled: !!merchantId,
   });
   const products = productPage?.content ?? [];
-  const totalPages = productPage?.totalPages ?? 1;
+  const totalPages = Math.max(1, productPage?.totalPages ?? 1);
   const safePage = Math.min(page, totalPages);
   const setPage = (next: number) =>
     setPageState({ key: filterKey, page: next });

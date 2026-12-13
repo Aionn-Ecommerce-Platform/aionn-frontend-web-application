@@ -13,6 +13,8 @@ import {
   ChevronDown,
   ImagePlus,
   Loader2,
+  Minus,
+  Plus,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -358,17 +360,45 @@ function ReturnRequestInner({ orderId }: { orderId: string }) {
                     </p>
                   </div>
                   {selectedQty > 0 && (
-                    <input
-                      type="number"
-                      min={1}
-                      max={item.qty}
-                      value={selectedQty}
-                      disabled={!canReturn || submitting}
-                      onChange={(e) =>
-                        changeQty(item.skuId, item.qty, Number(e.target.value))
-                      }
-                      className="w-16 rounded-lg border border-gray-400 px-2 py-1.5 text-sm"
-                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          changeQty(item.skuId, item.qty, selectedQty - 1)
+                        }
+                        disabled={
+                          !canReturn || submitting || selectedQty <= 1
+                        }
+                        aria-label="Decrease quantity"
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-150 ${
+                          !canReturn || submitting || selectedQty <= 1
+                            ? "cursor-not-allowed border border-gray-300 bg-gray-100 text-gray-500"
+                            : "cursor-pointer border border-gray-400 bg-white text-gray-700 shadow-2xs hover:border-gray-400 hover:bg-gray-100 active:scale-95"
+                        }`}
+                      >
+                        <Minus size={13} className="stroke-[2.5]" />
+                      </button>
+                      <span className="w-8 select-none text-center text-sm font-semibold tabular-nums text-gray-900">
+                        {selectedQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          changeQty(item.skuId, item.qty, selectedQty + 1)
+                        }
+                        disabled={
+                          !canReturn || submitting || selectedQty >= item.qty
+                        }
+                        aria-label="Increase quantity"
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-150 ${
+                          !canReturn || submitting || selectedQty >= item.qty
+                            ? "cursor-not-allowed border border-gray-300 bg-gray-100 text-gray-500"
+                            : "cursor-pointer border border-gray-400 bg-white text-gray-700 shadow-2xs hover:border-gray-400 hover:bg-gray-100 active:scale-95"
+                        }`}
+                      >
+                        <Plus size={13} className="stroke-[2.5]" />
+                      </button>
+                    </div>
                   )}
                 </div>
               );

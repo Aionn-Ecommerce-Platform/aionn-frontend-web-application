@@ -52,18 +52,20 @@ export default function ReturnRequestDialog({
 
   const handleClose = () => {
     setConfirmingCancel(false);
+    setPreviewImage(null);
     onClose();
   };
 
   return (
     <>
-      {!previewImage && (
-        <Modal
-          isOpen={Boolean(request)}
-          onClose={handleClose}
-          title={t("orders.returns.requestDetailTitle")}
-          size="full"
-        >
+      <Modal
+        isOpen={Boolean(request)}
+        onClose={() => {
+          if (!previewImage) handleClose();
+        }}
+        title={t("orders.returns.requestDetailTitle")}
+        size="full"
+      >
           {request && (
             <div className="min-h-[380px] space-y-5">
               <div className="space-y-3 text-base">
@@ -241,12 +243,11 @@ export default function ReturnRequestDialog({
             </div>
           )}
         </Modal>
-      )}
-      <ImageLightbox
-        src={previewImage}
-        alt={t("orders.returns.evidenceLabel")}
-        onClose={() => setPreviewImage(null)}
-      />
-    </>
+        <ImageLightbox
+          src={previewImage}
+          alt={t("orders.returns.evidenceLabel")}
+          onClose={() => setPreviewImage(null)}
+        />
+      </>
   );
 }
