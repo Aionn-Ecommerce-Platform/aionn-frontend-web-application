@@ -1,6 +1,10 @@
 import api from "@/shared/api";
 
-export type LegalDocumentType = "terms" | "privacy";
+export type LegalDocumentType =
+  | "terms"
+  | "privacy"
+  | "seller-terms"
+  | "returns-policy";
 
 export interface LegalDocumentSection {
   title: string;

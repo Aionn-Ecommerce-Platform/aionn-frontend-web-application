@@ -32,6 +32,11 @@ function normalizeConsent(raw: RawConsentResponse): ConsentResponse {
 }
 
 export const consentService = {
+  async getVersions() {
+    return api.get<{ termsVersion: string; privacyVersion: string }>(
+      "/consents/versions",
+    );
+  },
   async getMyConsents() {
     const rows = await api.get<RawConsentResponse[]>("/consents");
     return (rows ?? []).map(normalizeConsent);

@@ -83,7 +83,6 @@ const menuItems = [
     translationKey: "memberSidebar.kyc",
     href: "/account/kyc",
     icon: ShieldCheck,
-    merchantOnly: true,
   },
   {
     translationKey: "memberSidebar.settings",

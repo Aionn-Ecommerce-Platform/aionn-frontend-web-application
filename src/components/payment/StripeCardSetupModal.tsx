@@ -9,19 +9,16 @@ import {
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
-import { loadStripe } from "@stripe/stripe-js";
 import { Loader2, ShieldCheck, Wifi } from "lucide-react";
 import { Button, Input, Modal } from "@/shared/ui";
 import type { StripeSetupIntent } from "@/lib/services";
 import { useTranslation } from "@/hooks";
+import {
+  isStripeClientConfigured,
+  stripePromise,
+} from "@/shared/lib/stripe";
 
-const stripePublishableKey =
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
-const stripePromise = stripePublishableKey
-  ? loadStripe(stripePublishableKey)
-  : null;
-
-export const isStripeClientConfigured = Boolean(stripePromise);
+export { isStripeClientConfigured };
 
 interface StripeCardSetupModalProps {
   isOpen: boolean;

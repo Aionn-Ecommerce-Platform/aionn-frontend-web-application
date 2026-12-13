@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Camera, Loader2, Mail, Phone, X } from "lucide-react";
+import { Camera, Loader2, Mail, Phone } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Input, Modal } from "@/shared/ui";
 import { useTranslation } from "@/hooks";
@@ -91,13 +91,6 @@ export function EditProfileModal({
     setPreviewUrl(URL.createObjectURL(file));
   }
 
-  function handleResetImage() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }
-
   async function handleConfirm() {
     const trimmed = displayName.trim();
     const hasNameChanged = trimmed !== (user?.displayName ?? "").trim();
@@ -121,6 +114,9 @@ export function EditProfileModal({
 
   const currentAvatar = user?.avatarUrl?.trim() || DEFAULT_AVATAR_URL;
   const displayImage = previewUrl || currentAvatar;
+  const hasNameChanged =
+    displayName.trim() !== (user?.displayName ?? "").trim();
+  const hasChanges = hasNameChanged || Boolean(selectedFile);
 
   return (
     <Modal
@@ -170,28 +166,13 @@ export function EditProfileModal({
             }}
           />
 
-          {selectedFile ? (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-gray-600 bg-gray-50 px-3 py-1 rounded-full border border-gray-300">
-              <span className="truncate max-w-[180px]">
-                {selectedFile.name}
-              </span>
-              <button
-                type="button"
-                onClick={handleResetImage}
-                className="text-gray-400 hover:text-gray-600 cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-2 text-xs text-brand hover:text-brand-strong font-medium cursor-pointer"
-            >
-              {t("account.changeProfilePhoto")}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="mt-2 text-xs text-brand hover:text-brand-strong font-medium cursor-pointer"
+          >
+            {t("account.changeProfilePhoto")}
+          </button>
 
           {/* Helper note on file limits */}
           <div className="mt-2.5 text-center text-xs text-gray-400 space-y-0.5">
@@ -250,16 +231,17 @@ export function EditProfileModal({
               icon={<Mail size={16} className="text-gray-500" />}
               className="flex-1 text-sm font-medium text-gray-900 bg-gray-50 border-gray-400"
             />
-            <Button
+            <button
               type="button"
+              disabled={loading}
               onClick={() => {
                 handleClose();
                 onOpenEmailModal();
               }}
-              className="h-[42px] px-4 shrink-0 bg-brand/5 hover:bg-brand/10 text-brand-strong border border-brand/20 font-semibold rounded-lg flex items-center justify-center cursor-pointer text-sm"
+              className="h-[42px] px-4 shrink-0 rounded-lg border border-brand/30 bg-brand/5 text-sm font-semibold text-brand-strong transition-colors hover:border-brand/50 hover:bg-brand/15 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t(user?.email ? "account.change" : "account.add")}
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -279,16 +261,17 @@ export function EditProfileModal({
               icon={<Phone size={16} className="text-gray-500" />}
               className="flex-1 text-sm font-medium text-gray-900 bg-gray-50 border-gray-400"
             />
-            <Button
+            <button
               type="button"
+              disabled={loading}
               onClick={() => {
                 handleClose();
                 onOpenPhoneModal();
               }}
-              className="h-[42px] px-4 shrink-0 bg-brand/5 hover:bg-brand/10 text-brand-strong border border-brand/20 font-semibold rounded-lg flex items-center justify-center cursor-pointer text-sm"
+              className="h-[42px] px-4 shrink-0 rounded-lg border border-brand/30 bg-brand/5 text-sm font-semibold text-brand-strong transition-colors hover:border-brand/50 hover:bg-brand/15 hover:text-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t(user?.phone ? "account.change" : "account.add")}
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -306,6 +289,7 @@ export function EditProfileModal({
             type="button"
             onClick={handleConfirm}
             loading={loading}
+            disabled={!hasChanges}
             className="bg-brand hover:bg-brand-strong text-white font-medium"
           >
             {t("account.saveChanges")}

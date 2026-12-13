@@ -34,6 +34,18 @@ interface CarrierWebhookInput {
 }
 
 export const shippingService = {
+  validateAddress(body: {
+    provinceCode: string;
+    districtCode: string;
+    wardCode: string;
+  }) {
+    return api.post<{
+      provinceName: string;
+      districtName: string;
+      wardName: string;
+    }>("/shipping/address/validate", body);
+  },
+
   /** Parcel dimensions are resolved server-side; the client sends only skuId+qty. */
   quote(
     address: ShipmentAddress,

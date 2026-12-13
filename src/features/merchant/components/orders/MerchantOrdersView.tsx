@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Clock3,
   Eye,
@@ -13,10 +12,8 @@ import {
   Search,
   ShoppingBag,
   Truck,
-  X,
   XCircle,
 } from "lucide-react";
-import toast from "react-hot-toast";
 import { Pagination } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { orderService } from "@/lib/services";
@@ -26,7 +23,6 @@ import { ConsoleEmptyState } from "../shared/ConsoleShell";
 import { qk } from "@/lib/query-keys";
 import { getOrderStatus } from "@/lib/domain/status/order";
 import { formatCurrency, formatDateTime } from "@/shared/lib/utils";
-import { getErrorMessage } from "@/shared/lib/errors";
 import { useTranslation } from "@/hooks";
 import type { Order } from "@/types";
 
@@ -65,9 +61,7 @@ function MerchantOrdersInner() {
   const [year, setYear] = useState(0);
   const [month, setMonth] = useState(0);
   const [day, setDay] = useState(0);
-  const qc = useQueryClient();
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [editingShipping, setEditingShipping] = useState<Order | null>(null);
 
   const PAGE_SIZE = 50;
   const filterKey = [activeTab, search, year, month, day].join("|");
@@ -119,7 +113,7 @@ function MerchantOrdersInner() {
   });
 
   const orders = useMemo(() => orderPage?.content ?? [], [orderPage]);
-  const totalPages = orderPage?.totalPages ?? 1;
+  const totalPages = Math.max(1, orderPage?.totalPages ?? 1);
   const safePage = Math.min(page, totalPages);
   if (orderPage && page > safePage) {
     setPageState({ key: filterKey, page: safePage });
@@ -136,30 +130,6 @@ function MerchantOrdersInner() {
     return year && !recent.includes(year) ? [year, ...recent] : recent;
   }, [currentYear, year]);
   const daysInMonth = year && month ? new Date(year, month, 0).getDate() : 31;
-
-  const confirmMutation = useMutation({
-    mutationFn: (orderId: string) => orderService.confirmPreparation(orderId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
-      toast.success(t("merchant.orders.toastConfirmed"));
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  const rejectMutation = useMutation({
-    mutationFn: (orderId: string) =>
-      orderService.rejectByMerchant(
-        orderId,
-        t("merchant.orders.rejectReasonDefault"),
-      ),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
-      toast.success(t("merchant.orders.toastRejected"));
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
 
   const numberFormat = new Intl.NumberFormat(
     locale === "vi" ? "vi-VN" : "en-US",
@@ -407,8 +377,6 @@ function MerchantOrdersInner() {
                   <tbody>
                     {orders.map((order) => {
                       const cfg = getOrderStatus(order.status);
-                      const isPending =
-                        confirmMutation.isPending || rejectMutation.isPending;
                       return (
                         <tr
                           key={order.orderId}
@@ -445,55 +413,12 @@ function MerchantOrdersInner() {
                             )}
                           </td>
                           <td className="px-6 py-4">
-                            <div className="flex items-center justify-center gap-1">
-                              {order.status === "APPROVED" && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={isPending}
-                                    onClick={() =>
-                                      confirmMutation.mutate(order.orderId)
-                                    }
-                                    className="rounded-lg p-1.5 text-emerald-400 transition-colors hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-                                    title={t("merchant.orders.btnConfirm")}
-                                    aria-label={t("merchant.orders.btnConfirm")}
-                                  >
-                                    <Check size={15} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isPending}
-                                    aria-label={t("merchant.orders.btnReject")}
-                                    title={t("merchant.orders.btnReject")}
-                                    onClick={() =>
-                                      rejectMutation.mutate(order.orderId)
-                                    }
-                                    className="rounded-lg p-1.5 text-rose-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    <X size={15} />
-                                  </button>
-                                </>
-                              )}
-                              {(order.status === "APPROVED" ||
-                                order.status === "PREPARING") && (
-                                <button
-                                  type="button"
-                                  className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-                                  title={t("merchant.orders.btnEditShipping")}
-                                  aria-label={t(
-                                    "merchant.orders.btnEditShipping",
-                                  )}
-                                  onClick={() => setEditingShipping(order)}
-                                >
-                                  <Truck size={15} />
-                                </button>
-                              )}
+                            <div className="flex items-center justify-center">
                               <button
                                 type="button"
-                                className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-                                title={t("merchant.orders.btnDetail")}
-                                aria-label={t("merchant.orders.btnDetail")}
                                 onClick={() => setSelectedOrder(order)}
+                                aria-label={t("merchant.orders.btnDetail")}
+                                className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
                               >
                                 <Eye size={15} />
                               </button>
@@ -518,24 +443,14 @@ function MerchantOrdersInner() {
       {selectedOrder && (
         <OrderDetailModal
           order={selectedOrder}
+          onOrderUpdated={setSelectedOrder}
           onClose={() => setSelectedOrder(null)}
-        />
-      )}
-      {editingShipping && (
-        <EditShippingModal
-          order={editingShipping}
-          onClose={() => setEditingShipping(null)}
-          onSuccess={() => {
-            qc.invalidateQueries({ queryKey: ["orders"] });
-            setEditingShipping(null);
-          }}
         />
       )}
     </div>
   );
 }
 import { OrderDetailModal } from "./OrderDetailModal";
-import { EditShippingModal } from "./EditShippingModal";
 
 export default function MerchantOrdersPage() {
   return (

@@ -94,6 +94,17 @@ export const paymentService = {
     return api.get<Payment>(`/payments/${paymentId}`);
   },
 
+  sync(paymentId: string) {
+    return api.post<Payment>(`/payments/${paymentId}/sync`);
+  },
+
+  cancel(paymentId: string, reason?: string) {
+    return api.post<Payment>(
+      `/payments/${paymentId}/cancel`,
+      reason ? { reason } : undefined,
+    );
+  },
+
   listByOrder(orderId: string) {
     return api.get<Payment[]>(`/payments/by-order/${orderId}`);
   },

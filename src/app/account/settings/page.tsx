@@ -12,13 +12,13 @@ import { preferenceService } from "@/lib/services";
 import { useTranslation } from "@/hooks";
 import { qk } from "@/lib/query-keys";
 import { getErrorMessage } from "@/shared/lib/errors";
-import { Switch } from "@/shared/ui";
+import { Switch, Button } from "@/shared/ui";
 import type { NotificationSettings, UserPreference } from "@/types";
 
 function SettingsInner() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { data, isLoading: loading } = useQuery({
+  const { data, isLoading: loading, isError, refetch } = useQuery({
     queryKey: qk.preferences,
     queryFn: () => preferenceService.get(),
   });
@@ -70,9 +70,26 @@ function SettingsInner() {
         </h1>
       </div>
 
-      {loading || !data ? (
+      {loading ? (
         <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-16 flex justify-center">
           <Loader2 className="animate-spin text-brand" size={32} />
+        </div>
+      ) : isError || !data ? (
+        <div className="bg-white rounded-2xl border border-gray-400 shadow-xs p-6 sm:p-7">
+          <p className="font-semibold text-gray-900">
+            {t("settings.loadError")}
+          </p>
+          <p className="mt-1 text-sm text-gray-500">
+            {t("settings.loadErrorDesc")}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => refetch()}
+          >
+            {t("common.retry")}
+          </Button>
         </div>
       ) : (
         <div className="space-y-6">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -16,15 +16,12 @@ import {
   PauseCircle,
   Search,
   ShieldAlert,
+  MapPin,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, Modal, Pagination, Badge } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
-import {
-  warehouseService,
-  merchantService,
-  geographyService,
-} from "@/lib/services";
+import { warehouseService } from "@/lib/services";
 import {
   ConsoleFilterDropdown,
   ConsoleEmptyState,
@@ -35,7 +32,8 @@ import { getErrorMessage } from "@/shared/lib/errors";
 import { formatDateTime } from "@/shared/lib/utils";
 import { useTranslation } from "@/hooks";
 import type { Warehouse, WarehouseStatus } from "@/types";
-import { WarehouseLocationPicker } from "./_components/WarehouseLocationPicker";
+import { hasValidPickupAddress } from "@/shared/lib/warehouse-address";
+import { WarehouseAddressModal } from "./_components/WarehouseAddressModal";
 
 const WAREHOUSE_STATUS_CLASS: Record<WarehouseStatus, string> = {
   ACTIVE: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
@@ -78,6 +76,17 @@ function MerchantWarehousesInner() {
   const [adjustingPriority, setAdjustingPriority] = useState<Warehouse | null>(
     null,
   );
+  const [editing, setEditing] = useState<Warehouse | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("setup") !== "1") {
+      return;
+    }
+    // Deferred so opening the modal is not a synchronous state update inside
+    // the effect; the query param is only read once on entry.
+    const timer = window.setTimeout(() => setCreating(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const {
     data: warehousePage,
@@ -105,6 +114,13 @@ function MerchantWarehousesInner() {
     queryKey: ["merchant-warehouse-stats"],
     queryFn: () => warehouseService.stats(),
   });
+
+  const { data: allWarehouses } = useQuery({
+    queryKey: ["merchant-warehouses-all"],
+    queryFn: () => warehouseService.listMine({ limit: 100 }),
+  });
+  const hasValidPickup = allWarehouses?.content.some(hasValidPickupAddress);
+  const missingPickup = allWarehouses ? !hasValidPickup : false;
 
   const statValue = (value: number | undefined) =>
     statsError || value == null ? "—" : value;
@@ -156,6 +172,7 @@ function MerchantWarehousesInner() {
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["merchant-warehouses"] });
+    qc.invalidateQueries({ queryKey: ["merchant-warehouses-all"] });
     qc.invalidateQueries({ queryKey: ["merchant-warehouse-stats"] });
   }
 
@@ -179,6 +196,30 @@ function MerchantWarehousesInner() {
       </div>
 
       <ConsoleStatGrid stats={warehouseStats} />
+
+      {missingPickup && (
+        <div className="mb-5 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm text-amber-100">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-300" />
+              <div>
+                <p className="font-semibold text-amber-200">
+                  {t("merchant.warehouses.setupWarningTitle")}
+                </p>
+                <p className="mt-1 leading-relaxed text-amber-100/80">
+                  {t("merchant.warehouses.setupWarningDesc")}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="warning"
+              onClick={() => setCreating(true)}
+            >
+              {t("merchant.warehouses.setupWarningButton")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="mb-5 rounded-2xl border border-purple-500/30 bg-purple-500/10 p-4">
         <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
@@ -435,6 +476,16 @@ function MerchantWarehousesInner() {
                 <>
                   <Button
                     variant="outline"
+                    onClick={() => {
+                      setEditing(selected);
+                      setSelected(null);
+                    }}
+                  >
+                    <MapPin size={14} className="mr-1.5" />
+                    {t("merchant.warehouses.editAddressBtn")}
+                  </Button>
+                  <Button
+                    variant="outline"
                     onClick={() => setAdjustingPriority(selected)}
                   >
                     <ArrowUpDown size={14} className="mr-1.5" />
@@ -488,11 +539,24 @@ function MerchantWarehousesInner() {
       </Modal>
 
       {creating && (
-        <CreateModal
+        <WarehouseAddressModal
+          mode="create"
           onClose={() => setCreating(false)}
           onSuccess={() => {
             refresh();
             setCreating(false);
+          }}
+        />
+      )}
+
+      {editing && (
+        <WarehouseAddressModal
+          mode="edit"
+          warehouse={editing}
+          onClose={() => setEditing(null)}
+          onSuccess={() => {
+            refresh();
+            setEditing(null);
           }}
         />
       )}
@@ -508,224 +572,6 @@ function MerchantWarehousesInner() {
         />
       )}
     </ConsolePanel>
-  );
-}
-
-function CreateModal({
-  onClose,
-  onSuccess,
-}: {
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { t } = useTranslation();
-  const [address, setAddress] = useState("");
-  const [pickupName, setPickupName] = useState("");
-  const [pickupPhone, setPickupPhone] = useState("");
-  const [provinceCode, setProvinceCode] = useState("");
-  const [districtCode, setDistrictCode] = useState("");
-  const [wardCode, setWardCode] = useState("");
-  const [priority, setPriority] = useState("1");
-
-  const { data: provinces } = useQuery({
-    queryKey: ["geography", "provinces", "VN"],
-    queryFn: () => geographyService.listProvinces("VN"),
-  });
-  const { data: districts } = useQuery({
-    queryKey: ["geography", "districts", provinceCode],
-    queryFn: () => geographyService.listDistricts(provinceCode),
-    enabled: Boolean(provinceCode),
-  });
-  const { data: wards } = useQuery({
-    queryKey: ["geography", "wards", districtCode],
-    queryFn: () => geographyService.listWards(districtCode),
-    enabled: Boolean(districtCode),
-  });
-
-  const { data: merchant } = useQuery({
-    queryKey: ["merchant", "me"],
-    queryFn: () => merchantService.getMine(),
-  });
-
-  const provinceName = provinces?.find(
-    (item) => item.code === provinceCode,
-  )?.name;
-  const districtName = districts?.find(
-    (item) => item.code === districtCode,
-  )?.name;
-  const wardName = wards?.find((item) => item.code === wardCode)?.name;
-  const fullAddress = [address.trim(), wardName, districtName, provinceName]
-    .filter(Boolean)
-    .join(", ");
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      warehouseService.create({
-        merchantId: merchant!.merchantId,
-        address: fullAddress || undefined,
-        pickupName: pickupName.trim() || undefined,
-        pickupPhone: pickupPhone.trim() || undefined,
-        provinceCode: provinceCode || undefined,
-        districtCode: districtCode || undefined,
-        wardCode: wardCode || undefined,
-        priorityLevel: Number(priority) || 1,
-      }),
-    onSuccess: () => {
-      toast.success(t("merchant.warehouses.toastCreated"));
-      onSuccess();
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      title={t("merchant.warehouses.createTitle")}
-      size="xl"
-    >
-      <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.warehouses.pickupNameLabel")}
-            </label>
-            <input
-              value={pickupName}
-              onChange={(e) => setPickupName(e.target.value)}
-              placeholder={t("merchant.warehouses.pickupNamePlaceholder")}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.warehouses.pickupPhoneLabel")}
-            </label>
-            <input
-              value={pickupPhone}
-              onChange={(e) => setPickupPhone(e.target.value)}
-              placeholder={t("merchant.warehouses.pickupPhonePlaceholder")}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.warehouses.provinceLabel")}
-            </label>
-            <select
-              value={provinceCode}
-              onChange={(e) => {
-                setProvinceCode(e.target.value);
-                setDistrictCode("");
-                setWardCode("");
-              }}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            >
-              <option value="">
-                {t("merchant.warehouses.geographyPlaceholder")}
-              </option>
-              {provinces?.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.warehouses.districtLabel")}
-            </label>
-            <select
-              value={districtCode}
-              onChange={(e) => {
-                setDistrictCode(e.target.value);
-                setWardCode("");
-              }}
-              disabled={!provinceCode}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-gray-50"
-            >
-              <option value="">
-                {t("merchant.warehouses.geographyPlaceholder")}
-              </option>
-              {districts?.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {t("merchant.warehouses.wardLabel")}
-            </label>
-            <select
-              value={wardCode}
-              onChange={(e) => setWardCode(e.target.value)}
-              disabled={!districtCode}
-              className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-gray-50"
-            >
-              <option value="">
-                {t("merchant.warehouses.geographyPlaceholder")}
-              </option>
-              {wards?.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            {t("merchant.warehouses.addressLabel")}
-          </label>
-          <textarea
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            rows={3}
-            placeholder={t("merchant.warehouses.addressPlaceholder")}
-            className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-          <div className="mt-3">
-            <WarehouseLocationPicker
-              address={fullAddress || address}
-              onAddressChange={setAddress}
-            />
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            {t("merchant.warehouses.priorityRangeLabel")}
-          </label>
-          <input
-            type="number"
-            min="1"
-            max="100"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-          />
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            disabled={mutation.isPending}
-          >
-            {t("merchant.warehouses.cancelBtn")}
-          </Button>
-          <Button
-            onClick={() => mutation.mutate()}
-            loading={mutation.isPending}
-            disabled={!merchant}
-          >
-            {t("merchant.warehouses.createBtn")}
-          </Button>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

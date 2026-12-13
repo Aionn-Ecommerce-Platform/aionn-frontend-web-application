@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { Button, EmptyState } from "@/shared/ui";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { isStripeClientConfigured } from "@/components/payment/StripeCardSetupModal";
+import { stripePromise } from "@/shared/lib/stripe";
 import { useTranslation } from "@/hooks";
 import {
   addressService,
@@ -59,6 +60,7 @@ function CheckoutInner() {
   const { t, locale } = useTranslation();
   const items = useCartStore((s) => s.items);
   const hydrateFromServer = useCartStore((s) => s.hydrateFromServer);
+  const removePurchasedItems = useCartStore((s) => s.removePurchasedItems);
   const platformVoucherCode = useCartStore((s) => s.platformVoucherCode);
   const shopVoucherCode = useCartStore((s) => s.shopVoucherCode);
   const shippingVoucherCode = useCartStore((s) => s.shippingVoucherCode);
@@ -638,11 +640,15 @@ function CheckoutInner() {
       });
       return { order, payment };
     },
-    onSuccess: ({ order, payment }) => {
+    onSuccess: async ({ order, payment }) => {
       // Navigate first and hydrate the now-empty cart afterwards, otherwise the
       // emptied cart re-renders the checkout page as "cart is empty" before the
       // order detail route takes over.
       setOrderPlaced(true);
+      // Reflect the purchase immediately; the server clears these lines in the
+      // same request, but waiting for the next cart fetch leaves a stale badge
+      // and a cart that can be submitted a second time.
+      removePurchasedItems(checkoutItems.map((item) => item.skuId));
       window.sessionStorage.removeItem(CHECKOUT_SELECTION_STORAGE_KEY);
       qc.invalidateQueries({ queryKey: ["orders"] });
 
@@ -654,7 +660,59 @@ function CheckoutInner() {
         router.push(ordersListWithFocus(order.orderId));
       } else if (payment.status === "FAILED") {
         toast.error(getPaymentFailureMessage(payment, t));
-        router.push(ordersListWithFocus(order.orderId));
+        // Show the failure screen first; the order cancellation event arrives
+        // asynchronously, so jumping straight to My Orders can briefly show a
+        // pending order that is about to be cancelled.
+        router.push(
+          `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
+        );
+      } else if (payment.clientSecret && payment.gateway === "STRIPE") {
+        let stripe: Awaited<typeof stripePromise> | null = null;
+        try {
+          stripe = stripePromise ? await stripePromise : null;
+        } catch {
+          stripe = null;
+        }
+        if (!stripe) {
+          toast.error(t("checkout.stripeKeyMissing"));
+          router.push(
+            `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
+          );
+          return;
+        }
+        // The PaymentIntent is confirmed server-side; the client only needs to
+        // present the 3D Secure challenge (if the issuer requests one) and then
+        // ask the backend to sync the final status from Stripe.
+        const action = await stripe
+          .confirmCardPayment(payment.clientSecret)
+          .catch(() => null);
+        const synced = await paymentService
+          .sync(payment.paymentId)
+          .catch(() => null);
+        if (synced?.status === "PAID") {
+          toast.success(t("checkout.paymentSuccess"));
+          router.push(ordersListWithFocus(order.orderId));
+        } else if (action?.error) {
+          // The customer closed or failed the 3D Secure step. Stripe leaves the
+          // PaymentIntent in requires_action in that case, so explicitly fail the
+          // payment to cancel the order instead of leaving it pending forever.
+          const cancelled = await paymentService
+            .cancel(payment.paymentId, action.error.message)
+            .catch(() => null);
+          toast.error(
+            action.error.message ||
+              getPaymentFailureMessage(cancelled ?? synced ?? payment, t),
+          );
+          router.push(
+            `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
+          );
+        } else {
+          // Authentication succeeded but reconciliation is still pending. Never
+          // cancel here; the payment return page keeps polling the final status.
+          router.push(
+            `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
+          );
+        }
       } else if (payment.redirectUrl) {
         toast.success(t("checkout.redirectingToGateway"));
         window.location.href = payment.redirectUrl;

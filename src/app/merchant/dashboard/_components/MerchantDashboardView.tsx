@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   BadgeCheck,
   Inbox,
   Package,
@@ -21,8 +23,10 @@ import {
   orderReturnService,
   orderService,
   productService,
+  warehouseService,
 } from "@/lib/services";
 import { formatCurrency } from "@/shared/lib/utils";
+import { hasValidPickupAddress } from "@/shared/lib/warehouse-address";
 import { useAuthStore } from "@/stores/auth.store";
 import { useTranslation } from "@/hooks";
 import { PeriodDropdown } from "./PeriodDropdown";
@@ -106,6 +110,13 @@ function MerchantDashboardInner() {
     queryKey: ["merchant", "me"],
     queryFn: () => merchantService.getMine(),
   });
+
+  const { data: allWarehouses } = useQuery({
+    queryKey: ["merchant-warehouses-all"],
+    queryFn: () => warehouseService.listMine({ limit: 100 }),
+  });
+  const missingPickup =
+    allWarehouses && !allWarehouses.content.some(hasValidPickupAddress);
 
   const openedAt = useMemo(
     () => (merchant?.createdAt ? new Date(merchant.createdAt) : now),
@@ -464,6 +475,31 @@ function MerchantDashboardInner() {
       </div>
 
       <div className="relative">
+        {missingPickup && (
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4">
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                size={18}
+                className="mt-0.5 shrink-0 text-amber-300"
+              />
+              <div className="text-sm">
+                <p className="font-semibold text-amber-200">
+                  {t("merchant.warehouses.setupWarningTitle")}
+                </p>
+                <p className="mt-1 leading-relaxed text-amber-100/80">
+                  {t("merchant.warehouses.setupWarningDesc")}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/merchant/warehouses?setup=1"
+              className="inline-flex items-center rounded-lg border border-amber-300/50 bg-amber-400/20 px-3 py-2 text-xs font-bold text-amber-100 transition-colors hover:bg-amber-400/30"
+            >
+              {t("merchant.warehouses.setupWarningButton")}
+            </Link>
+          </div>
+        )}
+
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <h1 className="min-w-0 truncate text-2xl font-extrabold tracking-tight">
             <span className="text-purple-300">

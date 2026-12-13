@@ -33,16 +33,32 @@ export const warehouseService = {
     });
   },
   create(body: {
-    address?: string;
+    address: string;
     merchantId: string;
     priorityLevel: number;
-    pickupName?: string;
-    pickupPhone?: string;
-    provinceCode?: string;
-    districtCode?: string;
-    wardCode?: string;
+    pickupName: string;
+    pickupPhone: string;
+    provinceCode: string;
+    districtCode: string;
+    wardCode: string;
   }) {
     return api.post<Warehouse>("/inventory/warehouses", body);
+  },
+  updateAddress(
+    warehouseId: string,
+    body: {
+      address: string;
+      pickupName: string;
+      pickupPhone: string;
+      provinceCode: string;
+      districtCode: string;
+      wardCode: string;
+    },
+  ) {
+    return api.put<Warehouse>(
+      `/inventory/warehouses/${warehouseId}/address`,
+      body,
+    );
   },
   changeStatus(warehouseId: string, status: WarehouseStatus) {
     return api.put<Warehouse>(`/inventory/warehouses/${warehouseId}/status`, {

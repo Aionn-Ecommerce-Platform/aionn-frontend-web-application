@@ -20,10 +20,16 @@ export default function LoginForm({
   const searchParams = useSearchParams();
   const requestedRedirect = searchParams?.get("redirect") || "/";
   // Only allow same-origin paths; never turn the login link into an open redirect.
-  const redirectTo =
+  const safeRedirect =
     requestedRedirect.startsWith("/") && !requestedRedirect.startsWith("//")
       ? requestedRedirect
       : "/";
+  // After signing in, land on the home page unless the user was sent here from
+  // a buying flow (checkout/cart). Account pages should not be the landing page.
+  const redirectTo =
+    safeRedirect === "/account" || safeRedirect.startsWith("/account/")
+      ? "/"
+      : safeRedirect;
 
   const [identity, setIdentity] = useState("");
   const [password, setPassword] = useState("");

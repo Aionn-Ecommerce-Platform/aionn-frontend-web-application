@@ -9,7 +9,6 @@ export interface RegisterMerchantInput {
   provinceCode: string;
   businessType: MerchantBusinessType;
   taxCode?: string;
-  pickupAddress: string;
   contactPhone: string;
   acceptSellerTerms: boolean;
 }

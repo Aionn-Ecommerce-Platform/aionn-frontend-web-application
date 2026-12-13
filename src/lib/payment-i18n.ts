@@ -15,6 +15,7 @@ const VNPAY_ERROR_KEYS: Record<string, string> = {
   VNPAY_75: "paymentReturn.errorReasons.vnpay75",
   VNPAY_79: "paymentReturn.errorReasons.vnpay79",
   VNPAY_99: "paymentReturn.errorReasons.vnpay99",
+  PAYMENT_ABANDONED: "paymentReturn.errorReasons.vnpay24",
 };
 
 const RAW_REASON_KEYS: Array<[RegExp, string]> = [

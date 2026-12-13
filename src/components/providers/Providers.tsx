@@ -5,6 +5,7 @@ import NextTopLoader from "nextjs-toploader";
 import { QueryClientProvider } from "@tanstack/react-query";
 import AuthInitializer from "./AuthInitializer";
 import CartSyncBoundary from "./CartSyncBoundary";
+import ConsentGate from "./ConsentGate";
 import GlobalFetchProgress from "./GlobalFetchProgress";
 import LocaleInitializer from "./LocaleInitializer";
 import NotificationRealtimeBoundary from "./NotificationRealtimeBoundary";
@@ -14,6 +15,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthInitializer />
+      <ConsentGate />
       <NotificationRealtimeBoundary />
       <CartSyncBoundary />
       <GlobalFetchProgress />

@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Store,
   CheckCircle,
   ArrowRight,
   Sparkles,
@@ -88,13 +87,13 @@ function MerchantRegisterInner() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<RegisterMerchantInput>(() => ({
     name: "",
     description: "",
     provinceCode: "",
     businessType: "INDIVIDUAL",
     taxCode: "",
-    pickupAddress: "",
     contactPhone: user?.phone ?? "",
     acceptSellerTerms: false,
   }));
@@ -138,9 +137,6 @@ function MerchantRegisterInner() {
       if (!form.provinceCode) {
         errors.provinceCode = t("merchant.register.provinceRequired");
       }
-      if (!form.pickupAddress.trim()) {
-        errors.pickupAddress = t("merchant.register.pickupAddressRequired");
-      }
     }
     if (current === 1) {
       if (!/^\+?\d{8,15}$/.test(form.contactPhone.trim())) {
@@ -150,10 +146,17 @@ function MerchantRegisterInner() {
         errors.taxCode = t("merchant.register.taxCodeRequired");
       }
     }
-    if (current === 2 && !form.acceptSellerTerms) {
-      errors.acceptSellerTerms = t("merchant.register.termsRequired");
-    }
     return errors;
+  }
+
+  function scrollToForm() {
+    const element = formRef.current;
+    if (!element) return;
+    const headerHeight =
+      document.querySelector("header")?.getBoundingClientRect().height ?? 0;
+    const top =
+      element.getBoundingClientRect().top + window.scrollY - headerHeight - 16;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
 
   function goNext() {
@@ -161,7 +164,7 @@ function MerchantRegisterInner() {
     setFieldErrors(errors);
     if (Object.keys(errors).length === 0) {
       setStep((current) => Math.min(2, current + 1));
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollToForm();
     }
   }
 
@@ -169,6 +172,9 @@ function MerchantRegisterInner() {
     e.preventDefault();
     if (step < 2) {
       goNext();
+      return;
+    }
+    if (kycStatus !== "APPROVED" || !form.acceptSellerTerms) {
       return;
     }
     const errors = {
@@ -187,7 +193,6 @@ function MerchantRegisterInner() {
         ...form,
         name: form.name.trim(),
         description: form.description?.trim() || undefined,
-        pickupAddress: form.pickupAddress.trim(),
         contactPhone: form.contactPhone.trim(),
         taxCode: form.taxCode?.trim() || undefined,
       });
@@ -227,11 +232,18 @@ function MerchantRegisterInner() {
           <Button
             size="lg"
             className="w-full bg-brand hover:bg-brand-strong text-white font-bold py-3.5 rounded-xl shadow-xs"
+            onClick={() => router.push("/merchant/warehouses?setup=1")}
+          >
+            {t("merchant.register.setupWarehouseButton")}
+            <ArrowRight size={18} className="ml-2" />
+          </Button>
+          <button
+            type="button"
+            className="mt-4 text-sm font-semibold text-purple-700 hover:text-purple-900"
             onClick={() => router.push("/merchant/dashboard")}
           >
             {t("merchant.register.successButton")}
-            <ArrowRight size={18} className="ml-2" />
-          </Button>
+          </button>
         </div>
       </div>
     );
@@ -246,11 +258,7 @@ function MerchantRegisterInner() {
           <Rocket className="pointer-events-none absolute -right-8 -top-8 h-56 w-56 text-white/5" />
 
           <div className="relative z-10 max-w-3xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-white/10 px-3 py-1 text-xs font-bold text-amber-300">
-              <Store size={14} />
-              {t("merchant.register.heroBadge")}
-            </span>
-            <h1 className="mt-5 text-3xl sm:text-5xl font-black tracking-tight leading-tight">
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
               {t("merchant.register.title")}
             </h1>
             <p className="mt-4 text-sm sm:text-base text-purple-100/90 leading-relaxed">
@@ -288,29 +296,22 @@ function MerchantRegisterInner() {
 
         <div className="mt-8 grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           <div className="lg:col-span-7">
-            <div className="bg-white rounded-2xl border border-gray-400 p-6 sm:p-8 shadow-xs">
-              <div className="flex items-center gap-3 border-b border-gray-200 pb-5">
-                <div className="w-11 h-11 rounded-xl text-brand flex items-center justify-center shrink-0">
-                  <Store size={22} />
-                </div>
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-gray-950">
-                    {t("merchant.register.submit")}
-                  </h2>
-                  <p className="mt-1 text-xs font-medium text-gray-500">
-                    {t("merchant.register.stepOf", {
-                      current: step + 1,
-                      total: 3,
-                    })}
-                  </p>
-                </div>
+            <div
+              ref={formRef}
+              className="bg-white rounded-2xl border border-gray-400 p-6 sm:p-8 shadow-xs"
+            >
+              <div className="border-b border-gray-200 pb-5">
+                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-950">
+                  {t("merchant.register.submit")}
+                </h2>
               </div>
 
               <div className="mt-5 grid grid-cols-3 gap-2">
                 {[0, 1, 2].map((index) => (
                   <div
                     key={index}
-                    className={`rounded-lg border px-3 py-2 text-center text-xs font-semibold ${
+                    aria-current={index === step ? "step" : undefined}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-3 py-3 text-center transition-colors ${
                       index === step
                         ? "border-brand bg-brand/5 text-brand"
                         : index < step
@@ -318,7 +319,20 @@ function MerchantRegisterInner() {
                           : "border-gray-300 bg-white text-gray-400"
                     }`}
                   >
-                    {t(`merchant.register.stepLabels.${index}`)}
+                    <span
+                      className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-black ${
+                        index === step
+                          ? "bg-gradient-to-br from-brand to-fuchsia-500 text-white shadow-md shadow-purple-500/30"
+                          : index < step
+                            ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                            : "border border-gray-300 bg-gray-50 text-gray-400"
+                      }`}
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="text-[11px] font-semibold leading-tight sm:text-xs">
+                      {t(`merchant.register.stepLabels.${index}`)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -359,19 +373,10 @@ function MerchantRegisterInner() {
                       error={fieldErrors.provinceCode}
                       required
                     />
-                    <Textarea
-                      label={t("merchant.register.pickupAddress")}
-                      placeholder={t(
-                        "merchant.register.pickupAddressPlaceholder",
-                      )}
-                      value={form.pickupAddress}
-                      onChange={(event) =>
-                        setForm({ ...form, pickupAddress: event.target.value })
-                      }
-                      error={fieldErrors.pickupAddress}
-                      rows={3}
-                      required
-                    />
+                    <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
+                      <Info size={15} className="mt-0.5 shrink-0" />
+                      <span>{t("merchant.register.pickupLaterHint")}</span>
+                    </div>
                   </>
                 )}
 
@@ -464,14 +469,6 @@ function MerchantRegisterInner() {
                           {form.contactPhone}
                         </span>
                       </div>
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-gray-500">
-                          {t("merchant.register.reviewPickupAddress")}
-                        </span>
-                        <span className="max-w-[60%] text-right font-semibold text-gray-950">
-                          {form.pickupAddress}
-                        </span>
-                      </div>
                     </div>
 
                     <div className="rounded-xl border border-gray-300 bg-white p-4">
@@ -513,17 +510,7 @@ function MerchantRegisterInner() {
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-xs text-gray-600">
-                      <p className="flex items-center gap-2 font-bold text-brand">
-                        <Info size={16} />
-                        {t("merchant.register.payoutTitle")}
-                      </p>
-                      <p className="mt-1.5 leading-relaxed">
-                        {t("merchant.register.payoutNote")}
-                      </p>
-                    </div>
-
-                    <label className="flex items-start gap-2.5 text-xs text-gray-600">
+                    <label className="flex items-center gap-2.5 text-xs text-gray-600">
                       <input
                         type="checkbox"
                         checked={form.acceptSellerTerms}
@@ -533,23 +520,18 @@ function MerchantRegisterInner() {
                             acceptSellerTerms: event.target.checked,
                           })
                         }
-                        className="mt-0.5 h-4 w-4 rounded border-gray-400 accent-brand"
+                        className="h-4 w-4 rounded border-gray-400 accent-brand"
                       />
-                      <span>
+                      <span className="leading-5">
                         {t("merchant.register.termsAgreePrefix")}{" "}
                         <Link
-                          href="/terms"
+                          href="/policy/seller-terms"
                           className="font-semibold text-brand hover:underline"
                         >
                           {t("merchant.register.termsLink")}
                         </Link>
                       </span>
                     </label>
-                    {fieldErrors.acceptSellerTerms && (
-                      <p className="text-xs font-medium text-red-500">
-                        {fieldErrors.acceptSellerTerms}
-                      </p>
-                    )}
                   </>
                 )}
 
@@ -558,7 +540,10 @@ function MerchantRegisterInner() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setStep((current) => current - 1)}
+                      onClick={() => {
+                        setStep((current) => current - 1);
+                        scrollToForm();
+                      }}
                     >
                       <ChevronLeft size={16} className="mr-1" />
                       {t("merchant.register.back")}
@@ -580,6 +565,9 @@ function MerchantRegisterInner() {
                       className="flex-1 bg-brand hover:bg-brand-strong text-white font-bold py-3.5 rounded-xl shadow-xs transition-all"
                       size="lg"
                       loading={loading}
+                      disabled={
+                        kycStatus !== "APPROVED" || !form.acceptSellerTerms
+                      }
                     >
                       {t("merchant.register.submit")}
                     </Button>

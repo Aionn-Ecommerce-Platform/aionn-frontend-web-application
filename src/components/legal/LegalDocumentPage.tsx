@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Clock, FileText, Shield } from "lucide-react";
+import { Clock, FileText, RotateCcw, Shield } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "@/hooks";
 
 interface LegalSection {
@@ -10,14 +11,15 @@ interface LegalSection {
 }
 
 interface LegalDocumentPageProps {
-  kind: "terms" | "privacy";
+  kind: "terms" | "privacy" | "returns";
   title: string;
   intro: string;
   updated: string;
   version?: string;
-  sections: LegalSection[];
+  sections?: LegalSection[];
   otherHref: string;
   otherLabel: string;
+  children?: ReactNode;
 }
 
 export default function LegalDocumentPage({
@@ -29,9 +31,11 @@ export default function LegalDocumentPage({
   sections,
   otherHref,
   otherLabel,
+  children,
 }: LegalDocumentPageProps) {
   const { t } = useTranslation();
-  const Icon = kind === "privacy" ? Shield : FileText;
+  const Icon =
+    kind === "privacy" ? Shield : kind === "returns" ? RotateCcw : FileText;
 
   return (
     <div className="min-h-screen py-6 sm:py-10">
@@ -62,7 +66,7 @@ export default function LegalDocumentPage({
         </div>
 
         <div className="space-y-6 rounded-3xl border border-gray-400 bg-white p-6 shadow-xs sm:p-8">
-          {sections.map((section, index) => (
+          {sections?.map((section, index) => (
             <section key={section.title} className="space-y-2">
               <h2 className="flex items-start gap-2.5 text-base font-bold text-gray-950 sm:text-lg">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[11px] font-bold text-brand">
@@ -75,6 +79,7 @@ export default function LegalDocumentPage({
               </p>
             </section>
           ))}
+          {children}
         </div>
 
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">

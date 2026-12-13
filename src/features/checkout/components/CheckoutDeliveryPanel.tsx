@@ -1,10 +1,11 @@
 "use client";
-import Link from "next/link";
+import { useState } from "react";
 import { Loader2, MapPin, PlusCircle } from "lucide-react";
 import { Badge, Button, Modal } from "@/shared/ui";
 import { getLocalizedAddress } from "@/shared/lib/address-utils";
 import type { Address } from "@/types";
 import { AddressOption } from "./CheckoutOptions";
+import CheckoutAddressFormModal from "./CheckoutAddressFormModal";
 type T = (key: string, values?: Record<string, string | number>) => string;
 interface Props {
   loading: boolean;
@@ -29,6 +30,7 @@ export default function CheckoutDeliveryPanel(props: Props) {
     onAddress: setSelectedAddressId,
     t,
   } = props;
+  const [createOpen, setCreateOpen] = useState(false);
   return (
     <>
       <div className="bg-white rounded-2xl border border-gray-400 shadow-sm p-6">
@@ -45,12 +47,14 @@ export default function CheckoutDeliveryPanel(props: Props) {
             <p className="text-sm text-gray-500 mb-3">
               {t("checkout.noAddress")}
             </p>
-            <Link href="/account#addresses">
-              <Button variant="outline" size="sm">
-                <PlusCircle size={14} className="mr-1" />
-                {t("checkout.addAddress")}
-              </Button>
-            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+            >
+              <PlusCircle size={14} className="mr-1" />
+              {t("checkout.addAddress")}
+            </Button>
           </div>
         ) : (
           <div className="flex items-start justify-between gap-6 border-t border-gray-300 pt-4">
@@ -116,14 +120,26 @@ export default function CheckoutDeliveryPanel(props: Props) {
                 locale={locale}
               />
             ))}
-          <Link href="/account#addresses" className="block pt-2">
-            <Button variant="outline" className="w-full">
-              <PlusCircle size={16} className="mr-2" />
-              {t("checkout.addNewAddress")}
-            </Button>
-          </Link>
+          <Button
+            variant="outline"
+            className="mt-2 w-full"
+            onClick={() => {
+              setAddressModalOpen(false);
+              setCreateOpen(true);
+            }}
+          >
+            <PlusCircle size={16} className="mr-2" />
+            {t("checkout.addNewAddress")}
+          </Button>
         </div>
       </Modal>
+      {createOpen && (
+        <CheckoutAddressFormModal
+          isOpen
+          onClose={() => setCreateOpen(false)}
+          onCreated={(addressId) => setSelectedAddressId(addressId)}
+        />
+      )}
     </>
   );
 }

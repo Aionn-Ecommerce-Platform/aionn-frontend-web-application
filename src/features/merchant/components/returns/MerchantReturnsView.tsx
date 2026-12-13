@@ -25,11 +25,7 @@ import {
 } from "@/lib/domain/return-reasons";
 import type { OrderReturn, ReturnReasonType } from "@/types";
 import {
-  ApproveModal,
-  ReceiveModal,
-  RejectModal,
   ReturnDetailModal,
-  ReturnPickupModal,
   ReturnRow,
 } from "./ReturnParts";
 
@@ -58,10 +54,6 @@ function MerchantReturnsInner() {
     "all",
   );
   const [search, setSearch] = useState("");
-  const [approving, setApproving] = useState<OrderReturn | null>(null);
-  const [rejecting, setRejecting] = useState<OrderReturn | null>(null);
-  const [receiving, setReceiving] = useState<OrderReturn | null>(null);
-  const [pickupFor, setPickupFor] = useState<OrderReturn | null>(null);
   const [detailItem, setDetailItem] = useState<OrderReturn | null>(null);
   const PAGE_SIZE = 10;
   const filterKey = [search, tab, reasonFilter].join("|");
@@ -89,7 +81,7 @@ function MerchantReturnsInner() {
     retry: false,
   });
   const returns = returnPage?.content ?? [];
-  const totalPages = returnPage?.totalPages ?? 1;
+  const totalPages = Math.max(1, returnPage?.totalPages ?? 1);
   const safePage = Math.min(page, totalPages);
   if (returnPage && page > safePage) {
     setPageState({ key: filterKey, page: safePage });
@@ -242,10 +234,6 @@ function MerchantReturnsInner() {
                 <ReturnRow
                   key={item.returnId}
                   rtn={item}
-                  onApprove={() => setApproving(item)}
-                  onReject={() => setRejecting(item)}
-                  onReceive={() => setReceiving(item)}
-                  onPickup={() => setPickupFor(item)}
                   onDetail={() => setDetailItem(item)}
                 />
               ))}
@@ -345,46 +333,10 @@ function MerchantReturnsInner() {
         />
       </div>
 
-      {approving && (
-        <ApproveModal
-          rtn={approving}
-          onClose={() => setApproving(null)}
-          onSuccess={() => {
-            refresh();
-            setApproving(null);
-          }}
-        />
-      )}
-      {rejecting && (
-        <RejectModal
-          rtn={rejecting}
-          onClose={() => setRejecting(null)}
-          onSuccess={() => {
-            refresh();
-            setRejecting(null);
-          }}
-        />
-      )}
-      {receiving && (
-        <ReceiveModal
-          rtn={receiving}
-          onClose={() => setReceiving(null)}
-          onSuccess={() => {
-            refresh();
-            setReceiving(null);
-          }}
-        />
-      )}
-      {pickupFor && (
-        <ReturnPickupModal
-          rtn={pickupFor}
-          onClose={() => setPickupFor(null)}
-          onSuccess={refresh}
-        />
-      )}
       {detailItem && (
         <ReturnDetailModal
           rtn={detailItem}
+          onChanged={refresh}
           onClose={() => setDetailItem(null)}
         />
       )}

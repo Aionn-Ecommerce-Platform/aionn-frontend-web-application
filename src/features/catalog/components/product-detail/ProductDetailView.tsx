@@ -175,6 +175,7 @@ export default function ProductDetailPage({
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [showReviewForm, setShowReviewForm] = useState(false);
 
   const { data: eligibility } = useQuery({
@@ -485,7 +486,7 @@ export default function ProductDetailPage({
     ? `${t("orders.estimatedDelivery")}: ${formatDate(estimatedDeliveryAt, locale)}`
     : null;
 
-  const handleAddToCart = async (): Promise<boolean> => {
+  const ensurePurchasable = (): boolean => {
     if (staffBlocked) {
       toast.error(t("productDetail.staffCannotPurchase"));
       return false;
@@ -502,7 +503,11 @@ export default function ProductDetailPage({
       toast.error(t("products.selectVariantNotice"));
       return false;
     }
-    setAdding(true);
+    return true;
+  };
+
+  const addCurrentVariantToCart = async (): Promise<boolean> => {
+    if (!currentVariant || !product) return false;
     try {
       const mappedAttributes: Record<string, string> = {};
       Object.entries(currentVariant.attributeValues).forEach(([k, v]) => {
@@ -527,31 +532,31 @@ export default function ProductDetailPage({
     } catch (err) {
       toast.error(getErrorMessage(err, t("products.addToCartError")));
       return false;
+    }
+  };
+
+  const handleAddToCart = async (): Promise<boolean> => {
+    if (buying) return false;
+    if (!ensurePurchasable()) return false;
+    setAdding(true);
+    try {
+      return await addCurrentVariantToCart();
     } finally {
       setAdding(false);
     }
   };
 
   const handleBuyNow = async () => {
-    if (staffBlocked) {
-      toast.error(t("productDetail.staffCannotPurchase"));
-      return;
-    }
-    if (!isAuthenticated) {
-      router.push(
-        `/auth/login?redirect=${encodeURIComponent(
-          product ? productPath(product) : `/products/${id}`,
-        )}`,
-      );
-      return;
-    }
-    if (!currentVariant) {
-      toast.error(t("products.selectVariantNotice"));
-      return;
-    }
-    const added = await handleAddToCart();
-    if (added) {
-      router.push(`/cart?select=${encodeURIComponent(currentVariant.skuId)}`);
+    if (adding) return;
+    if (!ensurePurchasable() || !currentVariant) return;
+    setBuying(true);
+    try {
+      const added = await addCurrentVariantToCart();
+      if (added) {
+        router.push(`/cart?select=${encodeURIComponent(currentVariant.skuId)}`);
+      }
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -609,6 +614,7 @@ export default function ProductDetailPage({
           quantity={quantity}
           setQuantity={setQuantity}
           adding={adding}
+          buying={buying}
           handleAddToCart={handleAddToCart}
           handleBuyNow={handleBuyNow}
           purchaseBlocked={staffBlocked}
