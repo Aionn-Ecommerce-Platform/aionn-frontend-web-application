@@ -12,6 +12,7 @@ import {
 } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useTranslation } from "@/hooks";
+import { stripLocalitySuffix } from "@/shared/lib/warehouse-address";
 import type { Warehouse } from "@/types";
 import { WarehouseLocationPicker } from "./WarehouseLocationPicker";
 
@@ -55,7 +56,9 @@ export function WarehouseAddressModal({
     warehouse?.districtCode ?? "",
   );
   const [wardCode, setWardCode] = useState(warehouse?.wardCode ?? "");
-  const [address, setAddress] = useState(warehouse?.address ?? "");
+  const [address, setAddress] = useState(() =>
+    stripLocalitySuffix(warehouse?.address ?? ""),
+  );
   const [priority, setPriority] = useState(
     String(warehouse?.priorityLevel ?? 1),
   );
@@ -116,9 +119,9 @@ export function WarehouseAddressModal({
       });
 
       const body = {
-        // A stored warehouse address already contains the locality suffix. Only
-        // compose it for new warehouses so editing cannot duplicate the names.
-        address: mode === "edit" ? address.trim() : fullAddress,
+        // Compose from the current selectors so changing the locality replaces
+        // the old suffix instead of keeping stale ward/district/province names.
+        address: fullAddress,
         pickupName: pickupName.trim(),
         pickupPhone: pickupPhone.trim(),
         provinceCode,
@@ -322,7 +325,7 @@ export function WarehouseAddressModal({
           />
           <div className="mt-3">
             <WarehouseLocationPicker
-              address={mode === "edit" ? address : fullAddress || address}
+              address={fullAddress || address}
               onAddressChange={setAddress}
             />
           </div>

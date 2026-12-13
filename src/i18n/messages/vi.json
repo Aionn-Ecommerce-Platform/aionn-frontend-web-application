@@ -2356,7 +2356,8 @@
     "accept": "Đồng ý và tiếp tục",
     "success": "Đã ghi nhận sự đồng ý",
     "error": "Không thể ghi nhận sự đồng ý. Vui lòng thử lại.",
-    "documentError": "Không tải được nội dung tài liệu. Vui lòng thử lại."
+    "documentError": "Không tải được nội dung tài liệu. Vui lòng thử lại.",
+    "loadError": "Không tải được trạng thái điều khoản. Vui lòng thử lại."
   },
   "settings": {
     "title": "Cài đặt",

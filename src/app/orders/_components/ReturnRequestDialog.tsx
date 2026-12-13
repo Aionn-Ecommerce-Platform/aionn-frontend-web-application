@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { AppImage, Badge, Button, ImageLightbox, Modal } from "@/shared/ui";
@@ -30,6 +30,7 @@ export default function ReturnRequestDialog({
   const queryClient = useQueryClient();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [readyImage, setReadyImage] = useState<string | null>(null);
   const status = request ? getReturnStatus(request.status) : null;
   const currency = order?.currency ?? request?.currency ?? "VND";
   const evidenceUrls = request?.evidenceUrls?.length
@@ -37,6 +38,19 @@ export default function ReturnRequestDialog({
     : request?.evidenceUrl
       ? [request.evidenceUrl]
       : [];
+
+  // The detail Modal marks the app container inert while it is open, so mount
+  // the lightbox only after the Modal has finished its leave transition.
+  useEffect(() => {
+    if (!previewImage) return;
+    const timer = setTimeout(() => setReadyImage(previewImage), 180);
+    return () => clearTimeout(timer);
+  }, [previewImage]);
+
+  const closePreview = () => {
+    setPreviewImage(null);
+    setReadyImage(null);
+  };
 
   const cancelMutation = useMutation({
     mutationFn: (returnId: string) => orderReturnService.cancel(returnId),
@@ -53,16 +67,15 @@ export default function ReturnRequestDialog({
   const handleClose = () => {
     setConfirmingCancel(false);
     setPreviewImage(null);
+    setReadyImage(null);
     onClose();
   };
 
   return (
     <>
       <Modal
-        isOpen={Boolean(request)}
-        onClose={() => {
-          if (!previewImage) handleClose();
-        }}
+        isOpen={Boolean(request) && !previewImage}
+        onClose={handleClose}
         title={t("orders.returns.requestDetailTitle")}
         size="full"
       >
@@ -244,9 +257,9 @@ export default function ReturnRequestDialog({
           )}
         </Modal>
         <ImageLightbox
-          src={previewImage}
+          src={readyImage}
           alt={t("orders.returns.evidenceLabel")}
-          onClose={() => setPreviewImage(null)}
+          onClose={closePreview}
         />
       </>
   );

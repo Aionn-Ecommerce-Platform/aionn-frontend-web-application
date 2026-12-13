@@ -43,13 +43,16 @@ function shippingErrorMessage(
 export function OrderDetailModal({
   order,
   onClose,
+  onOrderUpdated,
 }: {
   order: Order;
   onClose: () => void;
+  onOrderUpdated?: (order: Order) => void;
 }) {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
   const [currentStatus, setCurrentStatus] = useState(order.status);
+  const [detailOrder, setDetailOrder] = useState(order);
   const [editingShipping, setEditingShipping] = useState(false);
   const [shipmentError, setShipmentError] = useState<string | null>(null);
   const status = getOrderStatus(currentStatus);
@@ -108,33 +111,33 @@ export function OrderDetailModal({
 
   const createShipmentMutation = useMutation({
     mutationFn: async () => {
-      let rows = await shippingService.listByOrder(order.orderId);
+      let rows = await shippingService.listByOrder(detailOrder.orderId);
       if (!rows.some((row) => row.status !== "CANCELLED")) {
         await shippingService.create({
-          orderId: order.orderId,
-          userId: order.userId,
+          orderId: detailOrder.orderId,
+          userId: detailOrder.userId,
           address: {
             fullName:
-              order.recipientName ??
+              detailOrder.recipientName ??
               t("merchant.orders.shipReceiverName", {
-                id: order.userId.slice(0, 5),
+                id: detailOrder.userId.slice(0, 5),
               }),
-            phone: order.recipientPhone ?? "0912345678",
-            addressLine: order.recipientAddressLine ?? "79 Đường Láng",
-            wardCode: order.recipientWardCode ?? "",
-            districtId: order.recipientDistrictCode ?? "",
-            provinceCode: order.recipientProvinceCode ?? "",
-            countryCode: order.recipientCountryCode ?? "VN",
+            phone: detailOrder.recipientPhone ?? "0912345678",
+            addressLine: detailOrder.recipientAddressLine ?? "79 Đường Láng",
+            wardCode: detailOrder.recipientWardCode ?? "",
+            districtId: detailOrder.recipientDistrictCode ?? "",
+            provinceCode: detailOrder.recipientProvinceCode ?? "",
+            countryCode: detailOrder.recipientCountryCode ?? "VN",
           },
-          items: order.items.map((item) => ({
+          items: detailOrder.items.map((item) => ({
             skuId: item.skuId,
             qty: item.qty,
           })),
-          codAmount: order.totalAmount,
-          shippingFee: order.shippingFee,
-          currency: order.currency,
+          codAmount: detailOrder.totalAmount,
+          shippingFee: detailOrder.shippingFee,
+          currency: detailOrder.currency,
         });
-        rows = await shippingService.listByOrder(order.orderId);
+        rows = await shippingService.listByOrder(detailOrder.orderId);
       }
 
       for (const row of rows) {
@@ -556,9 +559,11 @@ export function OrderDetailModal({
 
       {editingShipping && (
         <EditShippingModal
-          order={order}
+          order={detailOrder}
           onClose={() => setEditingShipping(false)}
-          onSuccess={() => {
+          onSuccess={(saved) => {
+            setDetailOrder(saved);
+            onOrderUpdated?.(saved);
             setEditingShipping(false);
             qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
             qc.invalidateQueries({ queryKey: ["orders"] });

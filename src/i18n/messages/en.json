@@ -2356,7 +2356,8 @@
     "accept": "Agree and continue",
     "success": "Your agreement has been recorded",
     "error": "Could not record your agreement. Please try again.",
-    "documentError": "Could not load the document. Please try again."
+    "documentError": "Could not load the document. Please try again.",
+    "loadError": "Could not load your agreement status. Please try again."
   },
   "settings": {
     "title": "Settings",

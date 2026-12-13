@@ -32,6 +32,7 @@ export default function ConsentGate() {
     data: consents,
     isLoading: consentsLoading,
     isError: consentsError,
+    refetch: refetchConsents,
   } = useQuery({
     queryKey: qk.consents,
     queryFn: () => consentService.getMyConsents(),
@@ -39,7 +40,12 @@ export default function ConsentGate() {
     staleTime: 60_000,
   });
 
-  const { data: versions, isLoading: versionsLoading } = useQuery({
+  const {
+    data: versions,
+    isLoading: versionsLoading,
+    isError: versionsError,
+    refetch: refetchVersions,
+  } = useQuery({
     queryKey: ["consent", "versions"],
     queryFn: () => consentService.getVersions(),
     enabled: isAuthenticated,
@@ -57,6 +63,9 @@ export default function ConsentGate() {
   const needsConsent = Boolean(
     versions && !(terms?.agreed && privacy?.agreed),
   );
+  // A failed consent lookup must not silently unlock the app: keep the gate
+  // open in a retry state until both queries succeed.
+  const gateError = consentsError || versionsError;
 
   const open =
     isAuthenticated &&
@@ -64,22 +73,29 @@ export default function ConsentGate() {
     !isLegalPage &&
     !consentsLoading &&
     !versionsLoading &&
-    !consentsError &&
-    Boolean(versions) &&
-    needsConsent;
+    (needsConsent || gateError);
 
   const termsDocument = useQuery({
     queryKey: ["legal-document", "terms", locale],
     queryFn: () => legalDocumentService.get("terms", locale),
     enabled: open,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const privacyDocument = useQuery({
     queryKey: ["legal-document", "privacy", locale],
     queryFn: () => legalDocumentService.get("privacy", locale),
     enabled: open,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
+  // Record consent only for the exact versions whose text is on screen.
+  const documentsReady =
+    Boolean(versions) &&
+    termsDocument.data?.version === versions?.termsVersion &&
+    privacyDocument.data?.version === versions?.privacyVersion;
+  const documentsLoading =
+    termsDocument.isLoading || privacyDocument.isLoading;
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +107,7 @@ export default function ConsentGate() {
   }, [open]);
 
   async function accept() {
-    if (!versions || saving) return;
+    if (saving || !documentsReady || !versions) return;
     const requiredTermsVersion = versions.termsVersion;
     const requiredPrivacyVersion = versions.privacyVersion;
     setSaving(true);
@@ -159,11 +175,28 @@ export default function ConsentGate() {
 
         <div className="min-h-0 overflow-y-auto bg-white px-5 py-5 sm:px-8 sm:py-6">
           <div className="w-full">
-            {activeDocument.isLoading ? (
+            {gateError ? (
+              <div className="py-10 text-center">
+                <p className="text-sm text-gray-600">
+                  {t("consentGate.loadError")}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => {
+                    if (consentsError) void refetchConsents();
+                    if (versionsError) void refetchVersions();
+                  }}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : documentsLoading ? (
               <div className="flex justify-center py-16">
                 <Loader2 size={28} className="animate-spin text-brand" />
               </div>
-            ) : activeDocument.isError || !activeDocument.data ? (
+            ) : !documentsReady || !activeDocument.data ? (
               <div className="py-10 text-center">
                 <p className="text-sm text-gray-600">
                   {t("consentGate.documentError")}
@@ -172,7 +205,10 @@ export default function ConsentGate() {
                   variant="outline"
                   size="sm"
                   className="mt-4"
-                  onClick={() => void activeDocument.refetch()}
+                  onClick={() => {
+                    void termsDocument.refetch();
+                    void privacyDocument.refetch();
+                  }}
                 >
                   {t("common.retry")}
                 </Button>
@@ -209,7 +245,7 @@ export default function ConsentGate() {
           <Button
             onClick={accept}
             loading={saving}
-            disabled={saving || !versions}
+            disabled={saving || !documentsReady || gateError}
             className="bg-brand hover:bg-brand-strong text-white font-bold rounded-xl px-8 py-3"
           >
             {t("consentGate.accept")}

@@ -443,6 +443,7 @@ function MerchantOrdersInner() {
       {selectedOrder && (
         <OrderDetailModal
           order={selectedOrder}
+          onOrderUpdated={setSelectedOrder}
           onClose={() => setSelectedOrder(null)}
         />
       )}

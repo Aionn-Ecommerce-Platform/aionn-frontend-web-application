@@ -655,8 +655,17 @@ function ApproveModal({
     queryKey: qk.order(rtn.orderId),
     queryFn: () => orderService.get(rtn.orderId),
   });
+  const orderWarehouseIds = [
+    ...new Set(
+      (order?.items ?? [])
+        .map((item) => item.warehouseId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  // A return covers the whole order, so it can only default to a warehouse when
+  // every item was fulfilled by the same one. Otherwise the merchant must pick.
   const originalWarehouseId =
-    order?.items.find((item) => item.warehouseId)?.warehouseId ?? null;
+    orderWarehouseIds.length === 1 ? orderWarehouseIds[0] : null;
   const effectiveWarehouseId = warehouseId || originalWarehouseId || "";
 
   const mutation = useMutation({

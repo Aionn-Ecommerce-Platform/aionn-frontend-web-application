@@ -47,7 +47,7 @@ export async function registerCustomer(request: APIRequestContext) {
 export async function loginThroughUi(
   page: Page,
   user: { username: string; password: string },
-  redirect = "/account",
+  redirect = "/",
 ) {
   await page.goto(`/auth/login?redirect=${encodeURIComponent(redirect)}`);
   await page.locator("#identity").fill(user.username);

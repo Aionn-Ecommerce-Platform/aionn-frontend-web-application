@@ -667,7 +667,12 @@ function CheckoutInner() {
           `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
         );
       } else if (payment.clientSecret && payment.gateway === "STRIPE") {
-        const stripe = stripePromise ? await stripePromise : null;
+        let stripe: Awaited<typeof stripePromise> | null = null;
+        try {
+          stripe = stripePromise ? await stripePromise : null;
+        } catch {
+          stripe = null;
+        }
         if (!stripe) {
           toast.error(t("checkout.stripeKeyMissing"));
           router.push(
@@ -687,17 +692,23 @@ function CheckoutInner() {
         if (synced?.status === "PAID") {
           toast.success(t("checkout.paymentSuccess"));
           router.push(ordersListWithFocus(order.orderId));
-        } else {
+        } else if (action?.error) {
           // The customer closed or failed the 3D Secure step. Stripe leaves the
           // PaymentIntent in requires_action in that case, so explicitly fail the
           // payment to cancel the order instead of leaving it pending forever.
           const cancelled = await paymentService
-            .cancel(payment.paymentId, action?.error?.message)
+            .cancel(payment.paymentId, action.error.message)
             .catch(() => null);
           toast.error(
-            action?.error?.message ||
+            action.error.message ||
               getPaymentFailureMessage(cancelled ?? synced ?? payment, t),
           );
+          router.push(
+            `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
+          );
+        } else {
+          // Authentication succeeded but reconciliation is still pending. Never
+          // cancel here; the payment return page keeps polling the final status.
           router.push(
             `/payments/return?paymentId=${encodeURIComponent(payment.paymentId)}&orderId=${encodeURIComponent(order.orderId)}`,
           );

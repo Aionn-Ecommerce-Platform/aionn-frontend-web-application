@@ -35,7 +35,7 @@ export function EditShippingModal({
 }: {
   order: Order;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (order: Order) => void;
 }) {
   const { t, locale } = useTranslation();
   const [fullName, setFullName] = useState(order.recipientName ?? "");
@@ -80,9 +80,9 @@ export function EditShippingModal({
           countryCode: "VN",
         },
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(t("merchant.orders.toastShippingUpdated"));
-      onSuccess();
+      onSuccess(saved);
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
