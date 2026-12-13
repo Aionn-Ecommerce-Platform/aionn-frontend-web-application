@@ -92,6 +92,20 @@ export function OrderDetailModal({
   const payment = payments && payments.length > 0 ? payments[0] : null;
   const paymentStatus = payment ? getPaymentStatus(payment.status) : null;
 
+  const onShipmentSuccess = () => {
+    setShipmentError(null);
+    qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
+    qc.invalidateQueries({ queryKey: ["orders"] });
+    qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
+    toast.success(t("merchant.orders.toastShipmentRegistered"));
+  };
+
+  const onShipmentError = (err: unknown) => {
+    const message = shippingErrorMessage(err, t);
+    setShipmentError(message);
+    toast.error(message);
+  };
+
   const createShipmentMutation = useMutation({
     mutationFn: async () => {
       let rows = await shippingService.listByOrder(order.orderId);
@@ -129,34 +143,14 @@ export function OrderDetailModal({
         }
       }
     },
-    onSuccess: () => {
-      setShipmentError(null);
-      qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
-      toast.success(t("merchant.orders.toastShipmentRegistered"));
-    },
-    onError: (err) => {
-      const message = shippingErrorMessage(err, t);
-      setShipmentError(message);
-      toast.error(message);
-    },
+    onSuccess: onShipmentSuccess,
+    onError: onShipmentError,
   });
 
   const registerShipmentMutation = useMutation({
     mutationFn: (shipmentId: string) => shippingService.register(shipmentId),
-    onSuccess: () => {
-      setShipmentError(null);
-      qc.invalidateQueries({ queryKey: qk.shipments(order.orderId) });
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["merchant-order-stats"] });
-      toast.success(t("merchant.orders.toastShipmentRegistered"));
-    },
-    onError: (err) => {
-      const message = shippingErrorMessage(err, t);
-      setShipmentError(message);
-      toast.error(message);
-    },
+    onSuccess: onShipmentSuccess,
+    onError: onShipmentError,
   });
 
   const confirmMutation = useMutation({

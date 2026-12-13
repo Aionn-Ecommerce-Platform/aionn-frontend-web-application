@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Button, Input, Modal, Select } from "@/shared/ui";
+import { Button, Modal } from "@/shared/ui";
+import { AddressFormFields } from "@/shared/components/AddressFormFields";
 import { useTranslation } from "@/hooks";
 import { qk } from "@/lib/query-keys";
 import { addressService, geographyService } from "@/lib/services";
 import type { AddressInput } from "@/lib/services";
 import type { AddressType } from "@/types";
 import { getErrorMessage, getFieldErrors } from "@/shared/lib/errors";
-import { cleanProvinceName } from "@/shared/lib/address-utils";
 
 interface FormState {
   contactName: string;
@@ -117,90 +117,15 @@ export default function CheckoutAddressFormModal({
       size="lg"
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label={t("addresses.receiverName")}
-            value={form.contactName}
-            onChange={(e) =>
-              setForm({ ...form, contactName: e.target.value })
-            }
-            error={fieldErrors.contactName}
-            required
-          />
-          <Input
-            label={t("addresses.phone")}
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            error={fieldErrors.phone}
-            required
-          />
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Select
-            label={t("addresses.province")}
-            value={form.provinceCode}
-            onChange={(val) =>
-              setForm({
-                ...form,
-                provinceCode: val,
-                districtCode: "",
-                wardCode: "",
-              })
-            }
-            placeholder={t("addresses.selectProvince")}
-            options={provinces.map((p) => {
-              const rawName = locale === "en" && p.nameEn ? p.nameEn : p.name;
-              return {
-                value: p.code,
-                label: cleanProvinceName(rawName),
-              };
-            })}
-            required
-          />
-          <Select
-            label={t("addresses.district")}
-            value={form.districtCode}
-            onChange={(val) =>
-              setForm({ ...form, districtCode: val, wardCode: "" })
-            }
-            disabled={!form.provinceCode}
-            placeholder={t("addresses.selectDistrict")}
-            options={districts.map((d) => {
-              const rawName = locale === "en" && d.nameEn ? d.nameEn : d.name;
-              const capitalized = rawName
-                .trim()
-                .split(/\s+/)
-                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-                .join(" ");
-              return { value: d.code, label: capitalized };
-            })}
-            required
-          />
-          <Select
-            label={t("addresses.ward")}
-            value={form.wardCode}
-            onChange={(val) => setForm({ ...form, wardCode: val })}
-            disabled={!form.districtCode}
-            placeholder={t("addresses.selectWard")}
-            options={wards.map((w) => {
-              const rawName = locale === "en" && w.nameEn ? w.nameEn : w.name;
-              const capitalized = rawName
-                .trim()
-                .split(/\s+/)
-                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-                .join(" ");
-              return { value: w.code, label: capitalized };
-            })}
-            required
-          />
-        </div>
-        <Input
-          label={t("addresses.detailAddress")}
-          value={form.detailAddress}
-          onChange={(e) => setForm({ ...form, detailAddress: e.target.value })}
-          placeholder={t("addresses.detailPlaceholder")}
-          error={fieldErrors.detailAddress}
-          required
+        <AddressFormFields
+          form={form}
+          onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+          errors={fieldErrors}
+          provinces={provinces}
+          districts={districts}
+          wards={wards}
+          locale={locale}
+          t={t}
         />
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700">
