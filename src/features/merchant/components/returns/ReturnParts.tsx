@@ -667,11 +667,26 @@ function ApproveModal({
   const originalWarehouseId =
     orderWarehouseIds.length === 1 ? orderWarehouseIds[0] : null;
   const effectiveWarehouseId = warehouseId || originalWarehouseId || "";
+  // Seeded returns were recorded with the order total, which includes shipping.
+  // Keep the editable/prefilled amount inside the paid goods cap the backend
+  // enforces, without overwriting the merchant's value on every keystroke.
+  const maxRefund = order
+    ? Math.max(0, order.totalAmount - (order.shippingFee ?? 0))
+    : null;
+  const parsedRefund = Number(refundAmount);
+  const effectiveRefund =
+    refundAmount === ""
+      ? ""
+      : String(
+          maxRefund == null || !Number.isFinite(parsedRefund)
+            ? parsedRefund || 0
+            : Math.min(parsedRefund, maxRefund),
+        );
 
   const mutation = useMutation({
     mutationFn: () =>
       orderReturnService.approve(rtn.returnId, {
-        refundAmount: Number(refundAmount),
+        refundAmount: Number(effectiveRefund),
         currency,
         returnWarehouseId: effectiveWarehouseId || null,
       }),
@@ -736,7 +751,7 @@ function ApproveModal({
               <input
                 type="number"
                 min="0"
-                value={refundAmount}
+                value={effectiveRefund}
                 onChange={(e) => setRefundAmount(e.target.value)}
                 className="w-full rounded-xl border border-gray-400 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm transition-all focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
                 placeholder="0"
@@ -791,8 +806,8 @@ function ApproveModal({
             onClick={() => mutation.mutate()}
             loading={mutation.isPending}
             disabled={
-              !refundAmount ||
-              Number(refundAmount) < 0 ||
+              !effectiveRefund ||
+              Number(effectiveRefund) < 0 ||
               !effectiveWarehouseId
             }
           >
