@@ -1,6 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
@@ -30,21 +37,6 @@ function PaymentReturnInner() {
 
   const paymentId = params.get("paymentId") ?? params.get("vnp_TxnRef");
   const orderIdHint = params.get("orderId");
-  // If VNPay landed directly on the storefront return page with signed
-  // gateway params (misconfigured vnp_ReturnUrl or direct frontend return),
-  // bounce through the backend return endpoint so the HMAC signature is
-  // verified and cancel/fail outcome cancels the pending order.
-  const hasRawVnpayCallback = params.has("vnp_SecureHash");
-
-  useEffect(() => {
-    if (!hasRawVnpayCallback) return;
-    const apiUrl = (
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"
-    ).replace(/\/$/, "");
-    window.location.replace(
-      `${apiUrl}/payments/vnpay/return${window.location.search}`,
-    );
-  }, [hasRawVnpayCallback]);
 
   const [resolvedPaymentId, setResolvedPaymentId] = useState<string | null>(
     null,
@@ -80,7 +72,7 @@ function PaymentReturnInner() {
   }, [paymentId, orderIdHint]);
 
   useEffect(() => {
-    if (!effectivePaymentId || hasRawVnpayCallback) return;
+    if (!effectivePaymentId) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let syncedOnce = false;
@@ -136,7 +128,7 @@ function PaymentReturnInner() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [effectivePaymentId, orderIdHint, hasRawVnpayCallback, router]);
+  }, [effectivePaymentId, orderIdHint, router]);
 
   const orderId = payment?.orderId ?? orderIdHint;
 
@@ -275,18 +267,43 @@ function PaymentReturnInner() {
   );
 }
 
+const returnLoadingFallback = (
+  <div className="min-h-[60vh] flex items-center justify-center">
+    <Loader2 className="animate-spin text-brand" size={32} />
+  </div>
+);
+
+function VnpayCallbackForwarder({ children }: { children: ReactNode }) {
+  const params = useSearchParams();
+  // If VNPay landed directly on the storefront return page with signed
+  // gateway params (misconfigured vnp_ReturnUrl or direct frontend return),
+  // bounce through the backend return endpoint before AuthGuard runs so the
+  // HMAC signature is verified and cancel/fail outcome cancels the pending
+  // order even when the browser session needs refreshing.
+  const hasRawVnpayCallback = params.has("vnp_SecureHash");
+
+  useEffect(() => {
+    if (!hasRawVnpayCallback) return;
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"
+    ).replace(/\/$/, "");
+    window.location.replace(
+      `${apiUrl}/payments/vnpay/return${window.location.search}`,
+    );
+  }, [hasRawVnpayCallback]);
+
+  if (hasRawVnpayCallback) return returnLoadingFallback;
+  return <>{children}</>;
+}
+
 export default function PaymentReturnPage() {
   return (
-    <AuthGuard>
-      <Suspense
-        fallback={
-          <div className="min-h-[60vh] flex items-center justify-center">
-            <Loader2 className="animate-spin text-brand" size={32} />
-          </div>
-        }
-      >
-        <PaymentReturnInner />
-      </Suspense>
-    </AuthGuard>
+    <Suspense fallback={returnLoadingFallback}>
+      <VnpayCallbackForwarder>
+        <AuthGuard>
+          <PaymentReturnInner />
+        </AuthGuard>
+      </VnpayCallbackForwarder>
+    </Suspense>
   );
 }
