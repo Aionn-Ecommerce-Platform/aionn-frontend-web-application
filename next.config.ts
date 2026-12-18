@@ -5,6 +5,13 @@ const API_ORIGIN =
   (process.env.NEXT_PUBLIC_API_URL
     ? new URL(process.env.NEXT_PUBLIC_API_URL).origin
     : "http://localhost:8080");
+function normalizeOrigin(value: string): string {
+  let origin = value;
+  while (origin.endsWith("/")) {
+    origin = origin.slice(0, -1);
+  }
+  return origin;
+}
 const WS_ORIGIN = API_ORIGIN.replace(/^http/, "ws");
 const WSS_ORIGIN = API_ORIGIN.replace(/^http/, "wss");
 const scriptPolicy = [
@@ -68,6 +75,15 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "platform-lookaside.fbsbx.com" },
     ],
     formats: ["image/avif", "image/webp"],
+  },
+
+  rewrites() {
+    return [
+      {
+        source: "/.well-known/ucp",
+        destination: `${normalizeOrigin(API_ORIGIN)}/.well-known/ucp`,
+      },
+    ];
   },
 
   async redirects() {
