@@ -70,6 +70,15 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
 
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/ucp",
+        destination: `${API_ORIGIN}/.well-known/ucp`,
+      },
+    ];
+  },
+
   async redirects() {
     return [
       {
