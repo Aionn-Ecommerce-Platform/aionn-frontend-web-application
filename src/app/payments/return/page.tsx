@@ -21,8 +21,14 @@ import { orderService, paymentService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import type { Payment } from "@/types";
 
-function ordersListPath(orderId?: string | null) {
-  const base = "/orders?tab=PENDING%2CAPPROVED";
+function ordersListPath(orderId?: string | null, status?: string | null) {
+  const tab =
+    status === "CANCELLED" || status === "REJECTED"
+      ? "CANCELLED%2CREJECTED"
+      : !status || status === "PENDING" || status === "APPROVED"
+        ? "PENDING%2CAPPROVED"
+        : "all";
+  const base = `/orders?tab=${tab}`;
   return orderId ? `${base}&focus=${encodeURIComponent(orderId)}` : base;
 }
 
@@ -105,49 +111,53 @@ function PaymentReturnInner() {
 
         if (result.status === "PAID") {
           toast.success(tRef.current("paymentReturn.successTitle"));
-          const paidOrderId = orderIdHint ?? result.orderId;
-          await queryClient.invalidateQueries({ queryKey: ["orders"] });
+          const paidOrderId = result.orderId ?? orderIdHint;
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
+          let settledStatus: string | null = null;
 
-          const finishNavigation = async () => {
+          const finishNavigation = () => {
             if (cancelled) return;
-            await queryClient.invalidateQueries({ queryKey: ["orders"] });
-            if (cancelled) return;
-            router.replace(ordersListPath(paidOrderId));
+            void queryClient.invalidateQueries({ queryKey: ["orders"] });
+            router.replace(ordersListPath(paidOrderId, settledStatus));
           };
 
           // Payment confirmation reaches Ordering asynchronously through the
           // outbox. Wait briefly for the order to leave PENDING so My Orders
           // does not render a stale "waiting for payment" badge.
-          const waitForOrderSettlement = async (checksLeft: number) => {
+          const deadline = Date.now() + 8000;
+          const waitForOrderSettlement = async () => {
             if (cancelled) return;
-            if (paidOrderId && checksLeft > 0) {
-              try {
-                const order = await orderService.get(paidOrderId);
-                if (cancelled) return;
-                if (order.status !== "PENDING") {
-                  await finishNavigation();
-                  return;
-                }
-              } catch {
-                // Keep polling until the settlement timeout.
-              }
-              timer = setTimeout(
-                () => void waitForOrderSettlement(checksLeft - 1),
-                1000,
-              );
+            if (!paidOrderId || Date.now() >= deadline) {
+              finishNavigation();
               return;
             }
-            await finishNavigation();
+            try {
+              let requestTimer: ReturnType<typeof setTimeout> | null = null;
+              const order = await Promise.race([
+                orderService.get(paidOrderId).catch(() => null),
+                new Promise<null>((resolve) => {
+                  requestTimer = setTimeout(() => resolve(null), 1500);
+                }),
+              ]);
+              if (requestTimer) clearTimeout(requestTimer);
+              if (cancelled) return;
+              if (order && order.status !== "PENDING") {
+                settledStatus = order.status;
+                finishNavigation();
+                return;
+              }
+            } catch {
+              // Keep polling until the settlement deadline.
+            }
+            if (cancelled) return;
+            timer = setTimeout(() => void waitForOrderSettlement(), 1000);
           };
 
-          timer = setTimeout(
-            () => void waitForOrderSettlement(10),
-            600,
-          );
+          timer = setTimeout(() => void waitForOrderSettlement(), 600);
           return;
         }
         if (result.status === "FAILED" || result.status === "REFUNDED") {
-          await queryClient.invalidateQueries({ queryKey: ["orders"] });
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
           return;
         }
 
@@ -173,7 +183,8 @@ function PaymentReturnInner() {
     if (error) return "error" as const;
     if (!payment) return "loading" as const;
     if (payment.status === "PAID") return "success" as const;
-    if (payment.status === "FAILED") return "failed" as const;
+    if (payment.status === "FAILED" || payment.status === "REFUNDED")
+      return "failed" as const;
     return "pending" as const;
   }, [payment, error, missingId]);
 
@@ -236,6 +247,14 @@ function PaymentReturnInner() {
             <p className="mt-2 text-sm text-gray-500">
               {t("paymentReturn.successDesc")}
             </p>
+            {orderId && (
+              <Link
+                href={ordersListPath(orderId)}
+                className="mt-5 inline-block text-sm text-brand hover:underline"
+              >
+                {t("paymentReturn.myOrders")}
+              </Link>
+            )}
           </>
         )}
 
