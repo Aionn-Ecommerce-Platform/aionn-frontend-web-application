@@ -30,6 +30,21 @@ function PaymentReturnInner() {
 
   const paymentId = params.get("paymentId") ?? params.get("vnp_TxnRef");
   const orderIdHint = params.get("orderId");
+  // If VNPay landed directly on the storefront return page with signed
+  // gateway params (misconfigured vnp_ReturnUrl or direct frontend return),
+  // bounce through the backend return endpoint so the HMAC signature is
+  // verified and cancel/fail outcome cancels the pending order.
+  const hasRawVnpayCallback = params.has("vnp_SecureHash");
+
+  useEffect(() => {
+    if (!hasRawVnpayCallback) return;
+    const apiUrl = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"
+    ).replace(/\/$/, "");
+    window.location.replace(
+      `${apiUrl}/payments/vnpay/return${window.location.search}`,
+    );
+  }, [hasRawVnpayCallback]);
 
   const [resolvedPaymentId, setResolvedPaymentId] = useState<string | null>(
     null,
@@ -65,7 +80,7 @@ function PaymentReturnInner() {
   }, [paymentId, orderIdHint]);
 
   useEffect(() => {
-    if (!effectivePaymentId) return;
+    if (!effectivePaymentId || hasRawVnpayCallback) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let syncedOnce = false;
@@ -121,7 +136,7 @@ function PaymentReturnInner() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [effectivePaymentId, orderIdHint, router]);
+  }, [effectivePaymentId, orderIdHint, hasRawVnpayCallback, router]);
 
   const orderId = payment?.orderId ?? orderIdHint;
 
