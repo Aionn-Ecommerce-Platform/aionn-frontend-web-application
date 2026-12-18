@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui";
@@ -27,6 +28,7 @@ function ordersListPath(orderId?: string | null) {
 
 function PaymentReturnInner() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useSearchParams();
   const { t } = useTranslation();
   const tRef = useRef(t);
@@ -103,15 +105,49 @@ function PaymentReturnInner() {
 
         if (result.status === "PAID") {
           toast.success(tRef.current("paymentReturn.successTitle"));
+          const paidOrderId = orderIdHint ?? result.orderId;
+          await queryClient.invalidateQueries({ queryKey: ["orders"] });
 
-          timer = setTimeout(() => {
-            // Go straight to My Orders with the paid order highlighted instead
-            // of stopping on an intermediate order-detail screen.
-            router.replace(ordersListPath(orderIdHint ?? result.orderId));
-          }, 1200);
+          const finishNavigation = async () => {
+            if (cancelled) return;
+            await queryClient.invalidateQueries({ queryKey: ["orders"] });
+            if (cancelled) return;
+            router.replace(ordersListPath(paidOrderId));
+          };
+
+          // Payment confirmation reaches Ordering asynchronously through the
+          // outbox. Wait briefly for the order to leave PENDING so My Orders
+          // does not render a stale "waiting for payment" badge.
+          const waitForOrderSettlement = async (checksLeft: number) => {
+            if (cancelled) return;
+            if (paidOrderId && checksLeft > 0) {
+              try {
+                const order = await orderService.get(paidOrderId);
+                if (cancelled) return;
+                if (order.status !== "PENDING") {
+                  await finishNavigation();
+                  return;
+                }
+              } catch {
+                // Keep polling until the settlement timeout.
+              }
+              timer = setTimeout(
+                () => void waitForOrderSettlement(checksLeft - 1),
+                1000,
+              );
+              return;
+            }
+            await finishNavigation();
+          };
+
+          timer = setTimeout(
+            () => void waitForOrderSettlement(10),
+            600,
+          );
           return;
         }
         if (result.status === "FAILED" || result.status === "REFUNDED") {
+          await queryClient.invalidateQueries({ queryKey: ["orders"] });
           return;
         }
 
@@ -128,7 +164,7 @@ function PaymentReturnInner() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [effectivePaymentId, orderIdHint, router]);
+  }, [effectivePaymentId, orderIdHint, queryClient, router]);
 
   const orderId = payment?.orderId ?? orderIdHint;
 
