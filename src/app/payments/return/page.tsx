@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button } from "@/shared/ui";
@@ -20,13 +21,20 @@ import { orderService, paymentService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import type { Payment } from "@/types";
 
-function ordersListPath(orderId?: string | null) {
-  const base = "/orders?tab=PENDING%2CAPPROVED";
+function ordersListPath(orderId?: string | null, status?: string | null) {
+  const tab =
+    status === "CANCELLED" || status === "REJECTED"
+      ? "CANCELLED%2CREJECTED"
+      : !status || status === "PENDING" || status === "APPROVED"
+        ? "PENDING%2CAPPROVED"
+        : "all";
+  const base = `/orders?tab=${tab}`;
   return orderId ? `${base}&focus=${encodeURIComponent(orderId)}` : base;
 }
 
 function PaymentReturnInner() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useSearchParams();
   const { t } = useTranslation();
   const tRef = useRef(t);
@@ -103,15 +111,53 @@ function PaymentReturnInner() {
 
         if (result.status === "PAID") {
           toast.success(tRef.current("paymentReturn.successTitle"));
+          const paidOrderId = result.orderId ?? orderIdHint;
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
+          let settledStatus: string | null = null;
 
-          timer = setTimeout(() => {
-            // Go straight to My Orders with the paid order highlighted instead
-            // of stopping on an intermediate order-detail screen.
-            router.replace(ordersListPath(orderIdHint ?? result.orderId));
-          }, 1200);
+          const finishNavigation = () => {
+            if (cancelled) return;
+            void queryClient.invalidateQueries({ queryKey: ["orders"] });
+            router.replace(ordersListPath(paidOrderId, settledStatus));
+          };
+
+          // Payment confirmation reaches Ordering asynchronously through the
+          // outbox. Wait briefly for the order to leave PENDING so My Orders
+          // does not render a stale "waiting for payment" badge.
+          const deadline = Date.now() + 8000;
+          const waitForOrderSettlement = async () => {
+            if (cancelled) return;
+            if (!paidOrderId || Date.now() >= deadline) {
+              finishNavigation();
+              return;
+            }
+            try {
+              let requestTimer: ReturnType<typeof setTimeout> | null = null;
+              const order = await Promise.race([
+                orderService.get(paidOrderId).catch(() => null),
+                new Promise<null>((resolve) => {
+                  requestTimer = setTimeout(() => resolve(null), 1500);
+                }),
+              ]);
+              if (requestTimer) clearTimeout(requestTimer);
+              if (cancelled) return;
+              if (order && order.status !== "PENDING") {
+                settledStatus = order.status;
+                finishNavigation();
+                return;
+              }
+            } catch {
+              // Keep polling until the settlement deadline.
+            }
+            if (cancelled) return;
+            timer = setTimeout(() => void waitForOrderSettlement(), 1000);
+          };
+
+          timer = setTimeout(() => void waitForOrderSettlement(), 600);
           return;
         }
         if (result.status === "FAILED" || result.status === "REFUNDED") {
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
           return;
         }
 
@@ -128,7 +174,7 @@ function PaymentReturnInner() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [effectivePaymentId, orderIdHint, router]);
+  }, [effectivePaymentId, orderIdHint, queryClient, router]);
 
   const orderId = payment?.orderId ?? orderIdHint;
 
@@ -137,7 +183,8 @@ function PaymentReturnInner() {
     if (error) return "error" as const;
     if (!payment) return "loading" as const;
     if (payment.status === "PAID") return "success" as const;
-    if (payment.status === "FAILED") return "failed" as const;
+    if (payment.status === "FAILED" || payment.status === "REFUNDED")
+      return "failed" as const;
     return "pending" as const;
   }, [payment, error, missingId]);
 
@@ -200,6 +247,14 @@ function PaymentReturnInner() {
             <p className="mt-2 text-sm text-gray-500">
               {t("paymentReturn.successDesc")}
             </p>
+            {orderId && (
+              <Link
+                href={ordersListPath(orderId)}
+                className="mt-5 inline-block text-sm text-brand hover:underline"
+              >
+                {t("paymentReturn.myOrders")}
+              </Link>
+            )}
           </>
         )}
 

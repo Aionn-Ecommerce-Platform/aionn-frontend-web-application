@@ -102,12 +102,14 @@ function OrdersInner() {
         limit: PAGE_SIZE,
       }),
     enabled: !isReturnsTab,
+    staleTime: 0,
+    refetchOnMount: "always",
     // Payment approval happens asynchronously after checkout. Keep the list
     // fresh while any order is still waiting for payment so its badge moves
     // from PENDING to APPROVED without a manual reload.
     refetchInterval: (query) =>
       query.state.data?.content?.some((order) => order.status === "PENDING")
-        ? 3000
+        ? 2000
         : false,
   });
   const orders = useMemo(() => orderPage?.content ?? [], [orderPage]);
