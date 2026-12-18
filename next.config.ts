@@ -5,7 +5,13 @@ const API_ORIGIN =
   (process.env.NEXT_PUBLIC_API_URL
     ? new URL(process.env.NEXT_PUBLIC_API_URL).origin
     : "http://localhost:8080");
-const UCP_DISCOVERY_ORIGIN = API_ORIGIN.replace(/\/+$/, "");
+function normalizeOrigin(value: string): string {
+  let origin = value;
+  while (origin.endsWith("/")) {
+    origin = origin.slice(0, -1);
+  }
+  return origin;
+}
 const WS_ORIGIN = API_ORIGIN.replace(/^http/, "ws");
 const WSS_ORIGIN = API_ORIGIN.replace(/^http/, "wss");
 const scriptPolicy = [
@@ -71,11 +77,11 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
   },
 
-  async rewrites() {
+  rewrites() {
     return [
       {
         source: "/.well-known/ucp",
-        destination: `${UCP_DISCOVERY_ORIGIN}/.well-known/ucp`,
+        destination: `${normalizeOrigin(API_ORIGIN)}/.well-known/ucp`,
       },
     ];
   },
