@@ -5,6 +5,7 @@ const API_ORIGIN =
   (process.env.NEXT_PUBLIC_API_URL
     ? new URL(process.env.NEXT_PUBLIC_API_URL).origin
     : "http://localhost:8080");
+const UCP_DISCOVERY_ORIGIN = API_ORIGIN.replace(/\/+$/, "");
 const WS_ORIGIN = API_ORIGIN.replace(/^http/, "ws");
 const WSS_ORIGIN = API_ORIGIN.replace(/^http/, "wss");
 const scriptPolicy = [
@@ -74,7 +75,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/.well-known/ucp",
-        destination: `${API_ORIGIN}/.well-known/ucp`,
+        destination: `${UCP_DISCOVERY_ORIGIN}/.well-known/ucp`,
       },
     ];
   },
