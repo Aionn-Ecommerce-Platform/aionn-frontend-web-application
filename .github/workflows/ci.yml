@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
   push:
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -24,6 +25,34 @@ jobs:
       - run: npm run test:cov
       - run: npm run deadcode
       - run: npm run build
+
+  e2e:
+    # Playwright drives the real Next.js app against a running backend (seeded demo data), so the
+    # job only runs when the repository variables E2E_FRONTEND_URL and E2E_API_URL are configured.
+    if: ${{ vars.E2E_FRONTEND_URL != '' && vars.E2E_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright e2e
+        run: npm run e2e
+        env:
+          E2E_EXTERNAL_FRONTEND: '1'
+          E2E_FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL }}
+          E2E_API_URL: ${{ vars.E2E_API_URL }}
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
 
   deploy:
     needs: verify
