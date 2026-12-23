@@ -3,13 +3,14 @@ name: CI
 on:
   pull_request:
   push:
+  workflow_dispatch:
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -25,6 +26,36 @@ jobs:
       - run: npm run deadcode
       - run: npm run build
 
+  e2e:
+    # Playwright drives the real Next.js app against a running backend (seeded demo data), so the
+    # job only runs when the repository variables E2E_FRONTEND_URL and E2E_API_URL are configured.
+    # Manual only: the suite writes to the configured backend (orders, accounts), so it must not
+    # run automatically on push/pull_request against a shared environment.
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.E2E_FRONTEND_URL != '' && vars.E2E_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Playwright e2e
+        run: npm run e2e
+        env:
+          E2E_EXTERNAL_FRONTEND: '1'
+          E2E_FRONTEND_URL: ${{ vars.E2E_FRONTEND_URL }}
+          E2E_API_URL: ${{ vars.E2E_API_URL }}
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
   deploy:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -33,8 +64,8 @@ jobs:
       VERCEL_ORG_ID: team_v7OUx2znGvhcShJYqsPFgx9v
       VERCEL_PROJECT_ID: prj_r6rFYnoL9445EAZHB78ultmYZFOo
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
