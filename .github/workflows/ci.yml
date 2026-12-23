@@ -29,7 +29,9 @@ jobs:
   e2e:
     # Playwright drives the real Next.js app against a running backend (seeded demo data), so the
     # job only runs when the repository variables E2E_FRONTEND_URL and E2E_API_URL are configured.
-    if: ${{ vars.E2E_FRONTEND_URL != '' && vars.E2E_API_URL != '' }}
+    # Manual only: the suite writes to the configured backend (orders, accounts), so it must not
+    # run automatically on push/pull_request against a shared environment.
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.E2E_FRONTEND_URL != '' && vars.E2E_API_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
