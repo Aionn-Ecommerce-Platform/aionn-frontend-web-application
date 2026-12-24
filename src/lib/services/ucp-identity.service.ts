@@ -1,4 +1,9 @@
-import { ApiError, refreshTokens, tokenStore } from "@/shared/api";
+import {
+  ApiError,
+  clearUnauthorizedSession,
+  refreshSession,
+  tokenStore,
+} from "@/shared/api";
 
 /**
  * Client for the UCP Adapter identity-linking endpoints.
@@ -95,12 +100,13 @@ async function ucpRequest<T>(
   let res = await send();
   if (res.status === 401) {
     // Reuse the shared client's single-flight refresh, then replay the exact same request.
-    const refreshed = await refreshTokens();
-    if (refreshed) {
+    const refreshed = await refreshSession();
+    if (refreshed.tokens) {
       res = await send();
-      if (res.status === 401) tokenStore.setTokens(null);
-    } else {
-      tokenStore.setTokens(null);
+      if (res.status === 401) clearUnauthorizedSession();
+    } else if (refreshed.rejected) {
+      // Transient refresh failures keep the session; only a rejection ends it.
+      clearUnauthorizedSession();
     }
   }
   if (res.status === 204) return undefined as T;
