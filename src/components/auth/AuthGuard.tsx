@@ -26,11 +26,13 @@ export default function AuthGuard({
   useEffect(() => {
     if (isInitializing) return;
     if (!isAuthenticated) {
-      // Keep the full URL, including query string, so payment returns and
-      // other deep links survive the login round-trip.
+      // Keep the full URL, including query string and fragment, so payment
+      // returns, section anchors and other deep links survive the login round-trip.
       const search =
         typeof window === "undefined" ? "" : window.location.search;
-      const redirect = encodeURIComponent(`${pathname || "/"}${search}`);
+      const hash =
+        typeof window === "undefined" ? "" : window.location.hash;
+      const redirect = encodeURIComponent(`${pathname || "/"}${search}${hash}`);
       router.replace(`/auth/login?redirect=${redirect}`);
     }
   }, [isInitializing, isAuthenticated, router, pathname]);
