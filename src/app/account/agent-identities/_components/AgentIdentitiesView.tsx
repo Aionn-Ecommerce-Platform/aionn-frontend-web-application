@@ -11,6 +11,7 @@ import {
   agentIdentityService,
   type AgentIdentityResponse,
 } from "@/lib/services/agent-identity.service";
+import { LinkedAppsSection } from "@/app/account/linked-apps/_components/LinkedAppsView";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useTranslation } from "@/hooks";
 
@@ -69,9 +70,6 @@ function AgentIdentitiesInner() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
               {t("agentIdentities.title")}
             </h1>
-            <p className="text-gray-500 text-sm mt-1">
-              {t("agentIdentities.description")}
-            </p>
           </div>
           <Button
             onClick={() => setCreating(true)}
@@ -147,6 +145,8 @@ function AgentIdentitiesInner() {
             </div>
           </div>
         )}
+
+        <LinkedAppsSection />
       </div>
 
       {creating && (

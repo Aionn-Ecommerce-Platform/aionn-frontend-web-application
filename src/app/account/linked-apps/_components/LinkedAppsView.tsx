@@ -2,15 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Link2, Loader2, Unlink } from "lucide-react";
+import { AlertTriangle, Loader2, Unlink } from "lucide-react";
 import toast from "react-hot-toast";
-import { Button, EmptyState, Modal } from "@/shared/ui";
-import AuthGuard from "@/components/auth/AuthGuard";
-import MemberPageLayout from "@/components/layout/MemberPageLayout";
+import { Button, Modal } from "@/shared/ui";
 import {
-  isOAuthLink,
   linkDisplayName,
-  scopeLabelKey,
   ucpIdentityService,
   type UcpIdentityLink,
 } from "@/lib/services/ucp-identity.service";
@@ -20,7 +16,8 @@ import { useTranslation } from "@/hooks";
 
 const QUERY_KEY = ["ucp-identity-links"];
 
-function LinkedAppsInner() {
+/** Linked AI apps section rendered inside the AI agent account page. */
+export function LinkedAppsSection() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
   const [revoking, setRevoking] = useState<UcpIdentityLink | null>(null);
@@ -30,13 +27,10 @@ function LinkedAppsInner() {
     queryFn: () => ucpIdentityService.listLinks(),
   });
 
-  // Active links first, newest first within each group.
-  const links = [...(data ?? [])].sort((a, b) => {
-    if ((a.status === "ACTIVE") !== (b.status === "ACTIVE")) {
-      return a.status === "ACTIVE" ? -1 : 1;
-    }
-    return (b.linkedAt ?? "").localeCompare(a.linkedAt ?? "");
-  });
+  // Like the active sessions list: only live links, newest first.
+  const links = (data ?? [])
+    .filter((link) => link.status === "ACTIVE")
+    .sort((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
 
   const revokeMutation = useMutation({
     mutationFn: (link: UcpIdentityLink) => ucpIdentityService.revokeLink(link),
@@ -52,118 +46,63 @@ function LinkedAppsInner() {
     },
   });
 
-  function renderLink(link: UcpIdentityLink) {
-    const active = link.status === "ACTIVE";
-    const statusBadgeClass = active
-      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-      : "border-rose-300 bg-rose-50 text-rose-700";
-    const statusLabel = active
-      ? t("linkedApps.statusActive")
-      : t("linkedApps.statusRevoked");
-    const typeLabel = isOAuthLink(link)
-      ? t("linkedApps.typeOAuth")
-      : t("linkedApps.typeDirect");
-    const revokedNote =
-      !active && link.expiresAt
-        ? ` · ${t("linkedApps.revokedAt", {
-            date: formatDateTime(link.expiresAt, locale),
-          })}`
-        : "";
-    return (
-      <div
-        key={link.linkId}
-        className="rounded-2xl border border-gray-300 bg-white p-4 sm:p-5 shadow-xs"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold text-gray-950">
-                {linkDisplayName(link)}
-              </p>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass}`}
-              >
-                {statusLabel}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-gray-300 bg-gray-50 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-                {typeLabel}
-              </span>
-            </div>
-            <p className="text-xs text-gray-500 mt-1">
-              {t("linkedApps.linkedAt", {
-                date: formatDateTime(link.linkedAt, locale),
-              })}
-              {revokedNote}
-            </p>
-            {link.scopes.length > 0 && (
-              <ul className="mt-3 space-y-1">
-                {link.scopes.map((scope) => {
-                  const key = scopeLabelKey(scope);
-                  return (
-                    <li
-                      key={scope}
-                      className="text-sm text-gray-700 flex items-start gap-2"
-                    >
-                      <span className="mt-2 h-1.5 w-1.5 rounded-full bg-gray-400 shrink-0" />
-                      <span>{key ? t(key) : scope}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-          {active && (
-            <Button
-              variant="outline"
-              onClick={() => setRevoking(link)}
-              className="shrink-0 border-red-300 text-red-700 hover:bg-red-50"
-            >
-              <Unlink size={15} className="mr-1.5" />
-              {t("linkedApps.revoke")}
-            </Button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   let content: ReactNode;
   if (isLoading) {
     content = (
-      <div className="py-20 flex justify-center">
-        <Loader2 className="animate-spin text-brand" size={32} />
+      <div className="py-8 flex justify-center">
+        <Loader2 className="animate-spin text-brand" size={24} />
       </div>
     );
   } else if (isError) {
     content = (
-      <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-800">
+      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-800">
         {getErrorMessage(error)}
       </div>
     );
   } else if (links.length === 0) {
     content = (
-      <EmptyState
-        icon={Link2}
-        title={t("linkedApps.emptyTitle")}
-        description={t("linkedApps.emptyDescription")}
-      />
+      <p className="text-sm text-gray-500 py-2">{t("linkedApps.emptyTitle")}</p>
     );
   } else {
-    content = <div className="space-y-3">{links.map(renderLink)}</div>;
+    content = (
+      <div className="divide-y divide-gray-300">
+        {links.map((link) => (
+          <div
+            key={link.linkId}
+            className="flex flex-col gap-4 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-gray-900">
+                {linkDisplayName(link)}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {t("linkedApps.linkedAt", {
+                  date: formatDateTime(link.linkedAt, locale),
+                })}
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setRevoking(link)}
+              className="shrink-0 px-0 py-0 text-xs font-semibold text-red-600 hover:bg-transparent hover:text-red-700 hover:underline"
+            >
+              <Unlink size={12} className="mr-1" />
+              {t("linkedApps.revoke")}
+            </Button>
+          </div>
+        ))}
+      </div>
+    );
   }
 
   return (
-    <MemberPageLayout contentClassName="flex-1 min-w-0 max-w-4xl">
-      <div>
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
-            {t("linkedApps.title")}
-          </h1>
-          <p className="text-gray-500 text-sm mt-1">
-            {t("linkedApps.description")}
-          </p>
-        </div>
+    <section id="linked-apps" className="mt-12">
+      <h2 className="mb-4 text-xl sm:text-2xl font-extrabold text-gray-950 tracking-tight">
+        {t("linkedApps.title")}
+      </h2>
 
+      <div className="rounded-2xl border border-gray-400 bg-white p-5 sm:p-6 shadow-xs">
         {content}
       </div>
 
@@ -201,14 +140,6 @@ function LinkedAppsInner() {
           </div>
         </div>
       </Modal>
-    </MemberPageLayout>
-  );
-}
-
-export default function AccountLinkedAppsPage() {
-  return (
-    <AuthGuard requiredRoles={["BUYER"]}>
-      <LinkedAppsInner />
-    </AuthGuard>
+    </section>
   );
 }
