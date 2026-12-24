@@ -5,8 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Link2, Loader2, Unlink } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button, EmptyState, Modal } from "@/shared/ui";
-import AuthGuard from "@/components/auth/AuthGuard";
-import MemberPageLayout from "@/components/layout/MemberPageLayout";
 import {
   isOAuthLink,
   linkDisplayName,
@@ -20,7 +18,8 @@ import { useTranslation } from "@/hooks";
 
 const QUERY_KEY = ["ucp-identity-links"];
 
-function LinkedAppsInner() {
+/** Linked AI apps section rendered inside the AI agent account page. */
+export function LinkedAppsSection() {
   const { t, locale } = useTranslation();
   const qc = useQueryClient();
   const [revoking, setRevoking] = useState<UcpIdentityLink | null>(null);
@@ -153,19 +152,17 @@ function LinkedAppsInner() {
   }
 
   return (
-    <MemberPageLayout contentClassName="flex-1 min-w-0 max-w-4xl">
-      <div>
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
-            {t("linkedApps.title")}
-          </h1>
-          <p className="text-gray-500 text-sm mt-1">
-            {t("linkedApps.description")}
-          </p>
-        </div>
-
-        {content}
+    <section id="linked-apps" className="mt-12">
+      <div className="mb-4">
+        <h2 className="text-xl sm:text-2xl font-extrabold text-gray-950 tracking-tight">
+          {t("linkedApps.title")}
+        </h2>
+        <p className="text-gray-500 text-sm mt-1">
+          {t("linkedApps.description")}
+        </p>
       </div>
+
+      {content}
 
       <Modal
         isOpen={revoking !== null}
@@ -201,14 +198,6 @@ function LinkedAppsInner() {
           </div>
         </div>
       </Modal>
-    </MemberPageLayout>
-  );
-}
-
-export default function AccountLinkedAppsPage() {
-  return (
-    <AuthGuard requiredRoles={["BUYER"]}>
-      <LinkedAppsInner />
-    </AuthGuard>
+    </section>
   );
 }

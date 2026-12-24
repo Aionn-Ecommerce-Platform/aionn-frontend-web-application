@@ -25,11 +25,13 @@ export default function LoginForm({
       ? requestedRedirect
       : "/";
   // After signing in, land on the home page unless the user was sent here from
-  // a buying flow (checkout/cart) or from the linked-apps management page (which
-  // needs a signed-in buyer to finish). Other account pages do not become landing pages.
+  // a buying flow (checkout/cart) or from the AI agent page (which includes linked
+  // apps and needs a signed-in buyer to finish). Other account pages do not
+  // become landing pages.
   const redirectTo =
     safeRedirect === "/account" ||
     (safeRedirect.startsWith("/account/") &&
+      !safeRedirect.startsWith("/account/agent-identities") &&
       !safeRedirect.startsWith("/account/linked-apps"))
       ? "/"
       : safeRedirect;
