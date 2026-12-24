@@ -160,6 +160,38 @@
     "cancelSuccess": "Campaign cancelled",
     "defaultCancelReason": "Cancelled by admin"
   },
+  "linkedApps": {
+    "title": "Linked AI apps",
+    "description": "AI assistant platforms you allowed to act on your account through UCP. Revoking a link immediately disables all of that platform's access.",
+    "emptyTitle": "No linked apps yet",
+    "emptyDescription": "When you allow an AI assistant to access your account, the link appears here.",
+    "statusActive": "Active",
+    "statusRevoked": "Revoked",
+    "typeOAuth": "OAuth 2.0",
+    "typeDirect": "Direct link",
+    "linkedAt": "Linked {date}",
+    "revokedAt": "revoked {date}",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke link",
+    "revokeWarning": "{name} will no longer be able to access your account. All access tokens issued to this app are invalidated immediately.",
+    "revokeConfirm": "Revoke link",
+    "revokeSuccess": "Link revoked",
+    "scopes": {
+      "dev_ucp_shopping_cart_manage": "View and update your cart",
+      "dev_ucp_shopping_checkout_manage": "Create checkouts and place orders for you",
+      "dev_ucp_shopping_order_read": "View your orders"
+    }
+  },
+  "oauthConsent": {
+    "title": "{name} wants to access your account",
+    "signedInAs": "Signed in as {email}",
+    "requested": "This app will be able to:",
+    "revokeHint": "You can revoke this access at any time under Linked apps in your account.",
+    "approve": "Allow",
+    "deny": "Deny",
+    "invalidTitle": "Invalid authorization request",
+    "invalidBody": "The authorization link is invalid or has expired. Go back to the app and try again."
+  },
   "agentIdentities": {
     "title": "My AI agents",
     "description": "API keys let AI agents act on your behalf. Grant only the minimum permissions required.",
@@ -3984,6 +4016,7 @@
     "chat": "Chat",
     "security": "Security",
     "agentIdentities": "AI Agents",
+    "linkedApps": "Linked apps",
     "kyc": "KYC Verification",
     "privacy": "Data & Privacy",
     "settings": "Settings"

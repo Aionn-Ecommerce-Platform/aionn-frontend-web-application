@@ -160,6 +160,38 @@
     "cancelSuccess": "Đã hủy campaign",
     "defaultCancelReason": "Hủy bởi quản trị viên"
   },
+  "linkedApps": {
+    "title": "Ứng dụng AI đã liên kết",
+    "description": "Các nền tảng trợ lý AI được bạn cho phép thao tác nhân danh tài khoản qua UCP. Thu hồi liên kết sẽ vô hiệu hóa ngay mọi quyền truy cập của nền tảng đó.",
+    "emptyTitle": "Chưa có ứng dụng nào được liên kết",
+    "emptyDescription": "Khi bạn cho phép một trợ lý AI truy cập tài khoản, liên kết sẽ hiển thị tại đây.",
+    "statusActive": "Đang hoạt động",
+    "statusRevoked": "Đã thu hồi",
+    "typeOAuth": "OAuth 2.0",
+    "typeDirect": "Liên kết trực tiếp",
+    "linkedAt": "Liên kết lúc {date}",
+    "revokedAt": "thu hồi lúc {date}",
+    "revoke": "Thu hồi",
+    "revokeTitle": "Thu hồi liên kết",
+    "revokeWarning": "{name} sẽ không thể truy cập tài khoản của bạn nữa. Mọi access token đã cấp cho ứng dụng này bị vô hiệu hóa ngay lập tức.",
+    "revokeConfirm": "Thu hồi liên kết",
+    "revokeSuccess": "Đã thu hồi liên kết",
+    "scopes": {
+      "dev_ucp_shopping_cart_manage": "Xem và cập nhật giỏ hàng",
+      "dev_ucp_shopping_checkout_manage": "Tạo phiên thanh toán và đặt hàng thay bạn",
+      "dev_ucp_shopping_order_read": "Xem đơn hàng của bạn"
+    }
+  },
+  "oauthConsent": {
+    "title": "{name} muốn truy cập tài khoản của bạn",
+    "signedInAs": "Đang đăng nhập với {email}",
+    "requested": "Ứng dụng này sẽ được phép:",
+    "revokeHint": "Bạn có thể thu hồi quyền này bất cứ lúc nào trong mục Ứng dụng đã liên kết của tài khoản.",
+    "approve": "Cho phép",
+    "deny": "Từ chối",
+    "invalidTitle": "Yêu cầu ủy quyền không hợp lệ",
+    "invalidBody": "Liên kết ủy quyền đã hết hạn hoặc không đúng. Hãy quay lại ứng dụng và thử lại."
+  },
   "agentIdentities": {
     "title": "AI agent của tôi",
     "description": "API key cho phép AI agent thay mặt bạn thao tác. Chỉ cấp quyền tối thiểu cần thiết.",
@@ -3984,6 +4016,7 @@
     "chat": "Chat",
     "security": "Bảo mật",
     "agentIdentities": "AI Agent",
+    "linkedApps": "Ứng dụng đã liên kết",
     "kyc": "Xác minh KYC",
     "privacy": "Quyền riêng tư",
     "settings": "Cài đặt"

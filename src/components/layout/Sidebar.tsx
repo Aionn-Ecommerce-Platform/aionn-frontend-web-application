@@ -18,6 +18,7 @@ import {
   Bot,
   ShieldCheck,
   Heart,
+  Link2,
 } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
@@ -77,6 +78,12 @@ const menuItems = [
     translationKey: "memberSidebar.agentIdentities",
     href: "/account/agent-identities",
     icon: Bot,
+    buyerOnly: true,
+  },
+  {
+    translationKey: "memberSidebar.linkedApps",
+    href: "/account/linked-apps",
+    icon: Link2,
     buyerOnly: true,
   },
   {
