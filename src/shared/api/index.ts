@@ -124,7 +124,7 @@ async function performRefresh(): Promise<AuthTokens | null> {
   }
 }
 
-function refreshTokens(): Promise<AuthTokens | null> {
+export function refreshTokens(): Promise<AuthTokens | null> {
   if (!refreshPromise) {
     refreshPromise = performRefresh().finally(() => {
       refreshPromise = null;

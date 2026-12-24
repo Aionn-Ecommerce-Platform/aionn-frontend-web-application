@@ -1,14 +1,16 @@
-import { ApiError, tokenStore } from "@/shared/api";
+import { ApiError, refreshTokens, tokenStore } from "@/shared/api";
 
 /**
  * Client for the UCP Adapter identity-linking endpoints.
  *
  * UCP responses are plain protocol JSON (not the `{ data }` envelope used by
  * `/api/v1`), so these calls go through a small dedicated fetch helper that
- * still reuses the signed-in buyer's access token.
+ * still reuses the signed-in buyer's access token and the shared refresh flow.
  */
 const API_ORIGIN =
-  process.env.NEXT_PUBLIC_API_ORIGIN || "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_ORIGIN ||
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, "") ||
+  "http://localhost:8080";
 
 export interface UcpIdentityLink {
   linkId: string;
@@ -77,17 +79,30 @@ async function ucpRequest<T>(
   }
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
-  const token = tokenStore.getAccessToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   // UCP rejects mutating requests without a JSON content type, even when bodiless.
   if (method !== "GET") headers["Content-Type"] = "application/json";
+  // One key per user action, kept unchanged when the request is retried after a refresh.
   if (options.idempotent) headers["Idempotency-Key"] = newIdempotencyKey();
+  const body =
+    options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  const send = () => {
+    const token = tokenStore.getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    else delete headers.Authorization;
+    return fetch(url.toString(), { method, headers, body });
+  };
 
-  const res = await fetch(url.toString(), {
-    method,
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let res = await send();
+  if (res.status === 401) {
+    // Reuse the shared client's single-flight refresh, then replay the exact same request.
+    const refreshed = await refreshTokens();
+    if (refreshed) {
+      res = await send();
+      if (res.status === 401) tokenStore.setTokens(null);
+    } else {
+      tokenStore.setTokens(null);
+    }
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let json: unknown = null;

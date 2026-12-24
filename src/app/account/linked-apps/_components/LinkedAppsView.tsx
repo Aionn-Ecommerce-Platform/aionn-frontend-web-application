@@ -45,7 +45,11 @@ function LinkedAppsInner() {
       toast.success(t("linkedApps.revokeSuccess"));
       setRevoking(null);
     },
-    onError: (err) => toast.error(getErrorMessage(err)),
+    onError: (err) => {
+      // The server may have applied the revoke even when the response was lost.
+      qc.invalidateQueries({ queryKey: QUERY_KEY });
+      toast.error(getErrorMessage(err));
+    },
   });
 
   function renderLink(link: UcpIdentityLink) {
@@ -165,7 +169,9 @@ function LinkedAppsInner() {
 
       <Modal
         isOpen={revoking !== null}
-        onClose={() => setRevoking(null)}
+        onClose={() => {
+          if (!revokeMutation.isPending) setRevoking(null);
+        }}
         title={t("linkedApps.revokeTitle")}
       >
         <div className="space-y-4">
