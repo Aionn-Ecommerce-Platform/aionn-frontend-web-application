@@ -15,7 +15,7 @@ export interface UcpIdentityLink {
   platformId: string;
   platformSubject: string;
   customerId: string;
-  status: "ACTIVE" | "REVOKED" | string;
+  status: string;
   scopes: string[];
   linkedAt: string;
   expiresAt: string | null;
@@ -51,10 +51,15 @@ interface UcpErrorBody {
 }
 
 function newIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  // crypto.randomUUID needs a secure context; getRandomValues is available everywhere.
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function ucpRequest<T>(
@@ -138,15 +143,15 @@ export function linkDisplayName(link: UcpIdentityLink): string {
 }
 
 /** Scope strings that have a translated, human-readable label. */
-const KNOWN_SCOPES = [
+const KNOWN_SCOPES = new Set([
   "dev.ucp.shopping.cart:manage",
   "dev.ucp.shopping.checkout:manage",
   "dev.ucp.shopping.order:read",
-];
+]);
 
 /** i18n key for a UCP scope, or null when the scope has no translated label. */
 export function scopeLabelKey(scope: string): string | null {
-  return KNOWN_SCOPES.includes(scope)
+  return KNOWN_SCOPES.has(scope)
     ? `linkedApps.scopes.${scope.replace(/[.:]/g, "_")}`
     : null;
 }
