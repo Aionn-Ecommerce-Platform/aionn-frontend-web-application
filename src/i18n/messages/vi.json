@@ -162,7 +162,6 @@
   },
   "linkedApps": {
     "title": "Ứng dụng AI đã liên kết",
-    "description": "Các nền tảng trợ lý AI được bạn cho phép thao tác nhân danh tài khoản qua UCP. Thu hồi liên kết sẽ vô hiệu hóa ngay mọi quyền truy cập của nền tảng đó.",
     "emptyTitle": "Chưa có ứng dụng nào được liên kết",
     "emptyDescription": "Khi bạn cho phép một trợ lý AI truy cập tài khoản, liên kết sẽ hiển thị tại đây.",
     "statusActive": "Đang hoạt động",
@@ -194,7 +193,6 @@
   },
   "agentIdentities": {
     "title": "AI agent của tôi",
-    "description": "API key cho phép AI agent thay mặt bạn thao tác. Chỉ cấp quyền tối thiểu cần thiết.",
     "create": "Tạo agent",
     "keyWarning": "API key chỉ hiển thị một lần sau khi tạo. Hãy lưu an toàn và thu hồi ngay nếu bị lộ.",
     "emptyTitle": "Chưa có agent",

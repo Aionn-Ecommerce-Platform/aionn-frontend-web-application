@@ -70,9 +70,6 @@ function AgentIdentitiesInner() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
               {t("agentIdentities.title")}
             </h1>
-            <p className="text-gray-500 text-sm mt-1">
-              {t("agentIdentities.description")}
-            </p>
           </div>
           <Button
             onClick={() => setCreating(true)}
