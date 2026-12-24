@@ -82,11 +82,23 @@ export function setActiveMerchantId(merchantId: string | null) {
   activeMerchantId = merchantId;
 }
 
-let refreshPromise: Promise<AuthTokens | null> | null = null;
+export interface RefreshResult {
+  tokens: AuthTokens | null;
+  /** True only when the server rejected the refresh (not on transient failures). */
+  rejected: boolean;
+}
+
+let refreshPromise: Promise<RefreshResult> | null = null;
 let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
+}
+
+/** Terminal authentication cleanup: clears tokens and lets the app log the buyer out. */
+export function clearUnauthorizedSession(): void {
+  tokenStore.setTokens(null);
+  if (onUnauthorized) onUnauthorized();
 }
 
 async function fetchCsrfToken(): Promise<string | null> {
@@ -102,7 +114,7 @@ async function fetchCsrfToken(): Promise<string | null> {
   }
 }
 
-async function performRefresh(): Promise<AuthTokens | null> {
+async function performRefresh(): Promise<RefreshResult> {
   try {
     const token = await fetchCsrfToken();
     const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -114,17 +126,20 @@ async function performRefresh(): Promise<AuthTokens | null> {
       },
       body: JSON.stringify({}),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // 4xx means the session was rejected; 5xx is transient and keeps the session.
+      return { tokens: null, rejected: res.status < 500 };
+    }
     const envelope = (await res.json()) as ApiEnvelope<AuthTokens>;
-    if (!envelope?.data?.accessToken) return null;
+    if (!envelope?.data?.accessToken) return { tokens: null, rejected: true };
     tokenStore.setTokens(envelope.data);
-    return envelope.data;
+    return { tokens: envelope.data, rejected: false };
   } catch {
-    return null;
+    return { tokens: null, rejected: false };
   }
 }
 
-function refreshTokens(): Promise<AuthTokens | null> {
+export function refreshSession(): Promise<RefreshResult> {
   if (!refreshPromise) {
     refreshPromise = performRefresh().finally(() => {
       refreshPromise = null;
@@ -270,17 +285,14 @@ async function execute<T>(
     (res.status === 401 || res.status === 403) &&
     shouldAttemptRefresh(path, opts)
   ) {
-    const refreshed = await refreshTokens();
-    if (refreshed) {
+    const refreshed = await refreshSession();
+    if (refreshed.tokens) {
       res = await rawFetch(url, init, opts);
       // A retried call can still 401; clear tokens so refresh doesn't loop.
-      if (res.status === 401) {
-        tokenStore.setTokens(null);
-        if (onUnauthorized) onUnauthorized();
-      }
-    } else if (res.status === 401) {
-      tokenStore.setTokens(null);
-      if (onUnauthorized) onUnauthorized();
+      if (res.status === 401) clearUnauthorizedSession();
+    } else if (res.status === 401 && refreshed.rejected) {
+      // Only a rejected refresh ends the session; transient failures keep the tokens.
+      clearUnauthorizedSession();
     }
   }
 
