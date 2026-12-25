@@ -18,6 +18,10 @@ The business advertises the handler in `/.well-known/ucp` under
 - `available_instruments`: `[{ "type": "bank" }]`
 - `config`: `{ "provider": "vnpay", "credential_type": "vnpay_redirect", "handler_id": "vnpay" }`
 
+The companion JSON Schema (`schema`, `vnpay.json`) describes the handler
+declaration: its `config` object under `properties.config` and the `instrument`
+object a platform submits under `properties.instrument`.
+
 ## Completion
 
 Submit the selected instrument in the checkout complete request:
@@ -57,8 +61,9 @@ While the payment is pending, poll Get Checkout
 - `PAID` moves the checkout to `completed` with `order.id` and `permalink_url`.
 - `FAILED` / `CANCELED` moves the checkout to `canceled`; the backend
   `PaymentFailed` flow cancels the order and releases stock and vouchers.
-- Unpaid sessions expire when the VNPay payment expires (15 minutes by default);
-  the pending payment times out and the order is cancelled.
+- Unpaid sessions expire when the VNPay payment expires (15 minutes by default)
+  plus a 5-minute safety grace; after that window the pending payment is marked
+  timed out and the order is cancelled.
 
 See the Stripe 3DS section for the same `complete_in_progress` + `continue_url`
 pattern; VNPay does not emit a `dev.ucp.common.payment.three_ds_challenge`

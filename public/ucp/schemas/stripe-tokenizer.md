@@ -19,13 +19,17 @@ The business advertises the handler in `/.well-known/ucp` under
 - `available_instruments`: `[{ "type": "card" }]`
 - `config`: `{ "provider": "stripe", "environment": "...", "credential_type": "saved_payment_method", "handler_id": "stripe_tokenizer" }`
 
+The companion JSON Schema (`schema`, `stripe-tokenizer.json`) describes the
+handler declaration: its `config` object under `properties.config` and the
+`instrument` object a platform submits under `properties.instrument`.
+
 ## Instrument acquisition
 
-The buyer selects one of the cards saved on their account. UCP clients discover
-these through the MCP tool `list_payment_methods` (or the storefront account
-page), which returns each card's `id`, `brand`, `last4`, and `status`. The
-`id` is the saved payment method identifier used only as a tool argument and is
-never echoed as a payment credential in responses.
+The buyer adds and manages their cards on the storefront account page. UCP
+clients obtain the saved payment method identifier through the MCP tool
+`list_payment_methods`, which returns each card's `id`, `brand`, `last4`, and
+`status`. The `id` is the saved payment method identifier used only as a tool
+argument and is never echoed as a payment credential in responses.
 
 ## Completion
 
