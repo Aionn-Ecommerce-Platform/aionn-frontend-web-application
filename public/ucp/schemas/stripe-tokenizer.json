@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tuantranpro.id.vn/ucp/schemas/stripe-tokenizer.json",
+  "title": "Aionn Stripe Saved Card Payment Handler",
+  "description": "Handler configuration and instrument credential shape for paying with a card saved on the Aionn buyer account.",
+  "type": "object",
+  "properties": {
+    "config": {
+      "type": "object",
+      "required": ["provider", "environment", "credential_type", "handler_id"],
+      "properties": {
+        "provider": { "const": "stripe" },
+        "environment": { "type": "string", "enum": ["test", "live"] },
+        "credential_type": { "const": "saved_payment_method" },
+        "handler_id": { "const": "stripe_tokenizer" }
+      },
+      "additionalProperties": false
+    },
+    "instrument": {
+      "type": "object",
+      "required": ["handler_id", "type", "credential"],
+      "properties": {
+        "id": { "type": "string" },
+        "handler_id": { "const": "stripe_tokenizer" },
+        "type": { "const": "card" },
+        "selected": { "type": "boolean" },
+        "credential": {
+          "type": "object",
+          "required": ["type", "id"],
+          "properties": {
+            "type": { "const": "saved_payment_method" },
+            "id": { "type": "string", "minLength": 1, "maxLength": 128 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

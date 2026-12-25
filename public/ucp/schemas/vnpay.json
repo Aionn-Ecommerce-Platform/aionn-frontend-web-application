@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tuantranpro.id.vn/ucp/schemas/vnpay.json",
+  "title": "Aionn VNPay Payment Handler",
+  "description": "Handler configuration and instrument shape for VNPay hosted-page payments.",
+  "type": "object",
+  "properties": {
+    "config": {
+      "type": "object",
+      "required": ["provider", "credential_type", "handler_id"],
+      "properties": {
+        "provider": { "const": "vnpay" },
+        "credential_type": { "const": "vnpay_redirect" },
+        "handler_id": { "const": "vnpay" }
+      },
+      "additionalProperties": false
+    },
+    "instrument": {
+      "type": "object",
+      "required": ["handler_id", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "handler_id": { "const": "vnpay" },
+        "type": { "const": "bank" },
+        "selected": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
