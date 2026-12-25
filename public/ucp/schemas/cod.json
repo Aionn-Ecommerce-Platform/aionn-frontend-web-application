@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tuantranpro.id.vn/ucp/schemas/cod.json",
+  "title": "Aionn Cash on Delivery Payment Handler",
+  "description": "Handler configuration and instrument shape for cash on delivery.",
+  "type": "object",
+  "properties": {
+    "config": {
+      "type": "object",
+      "required": ["provider", "handler_id"],
+      "properties": {
+        "provider": { "const": "cod" },
+        "handler_id": { "const": "cod" }
+      },
+      "additionalProperties": false
+    },
+    "instrument": {
+      "type": "object",
+      "required": ["handler_id", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "handler_id": { "const": "cod" },
+        "type": { "const": "cash" },
+        "selected": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
