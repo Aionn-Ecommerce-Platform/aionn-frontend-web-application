@@ -16,6 +16,7 @@ interface LoginRequest {
 interface SocialAuthRequest {
   provider: "google";
   providerToken: string;
+  mfaCode?: string;
 }
 
 const CSRF_TIMEOUT_MS = 5000;

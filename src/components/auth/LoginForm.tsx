@@ -11,6 +11,14 @@ import { authService, userService } from "@/lib/services";
 import { useAuthStore } from "@/stores/auth.store";
 import { getErrorMessage } from "@/shared/lib/errors";
 
+function isMfaRequiredError(errorCode: string | undefined) {
+  return (
+    errorCode === "AUTH_MFA_REQUIRED" ||
+    errorCode === "MFA_REQUIRED" ||
+    errorCode === "IDENTITY_211"
+  );
+}
+
 export default function LoginForm({
   onSwitchToRegister,
 }: {
@@ -40,6 +48,9 @@ export default function LoginForm({
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [needsMfa, setNeedsMfa] = useState(false);
+  const [googleProviderToken, setGoogleProviderToken] = useState<string | null>(
+    null,
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -70,6 +81,8 @@ export default function LoginForm({
             provider: "google",
             providerToken: idToken,
           });
+          setGoogleProviderToken(null);
+          setNeedsMfa(false);
           loginSuccess(tokens);
           try {
             const profile = await userService.getMyProfile();
@@ -78,7 +91,16 @@ export default function LoginForm({
           toast.success(t("auth.loginSuccessToast"));
           router.replace(redirectTo);
         } catch (err) {
-          toast.error(getErrorMessage(err, t("auth.loginErrorToast")));
+          const e = err as { errorCode?: string };
+          if (isMfaRequiredError(e?.errorCode)) {
+            setGoogleProviderToken(idToken);
+            setNeedsMfa(true);
+            setMfaCode("");
+            setFieldErrors({});
+            toast(t("auth.mfaRequiredToast"), { icon: "🔒" });
+          } else {
+            toast.error(getErrorMessage(err, t("auth.loginErrorToast")));
+          }
         } finally {
           setSocialLoading(null);
         }
@@ -101,11 +123,19 @@ export default function LoginForm({
     setLoading(true);
     setFieldErrors({});
     try {
-      const tokens = await authService.login({
-        identity: identity.trim(),
-        password,
-        mfaCode: needsMfa ? mfaCode.trim() : undefined,
-      });
+      const tokens = googleProviderToken
+        ? await authService.socialLogin({
+            provider: "google",
+            providerToken: googleProviderToken,
+            mfaCode: mfaCode.trim(),
+          })
+        : await authService.login({
+            identity: identity.trim(),
+            password,
+            mfaCode: needsMfa ? mfaCode.trim() : undefined,
+          });
+      setGoogleProviderToken(null);
+      setNeedsMfa(false);
       loginSuccess(tokens);
       try {
         const profile = await userService.getMyProfile();
@@ -118,11 +148,7 @@ export default function LoginForm({
         errorCode?: string;
         fieldErrors?: Record<string, string>;
       };
-      if (
-        e?.errorCode === "AUTH_MFA_REQUIRED" ||
-        e?.errorCode === "MFA_REQUIRED" ||
-        e?.errorCode === "IDENTITY_211"
-      ) {
+      if (isMfaRequiredError(e?.errorCode)) {
         setNeedsMfa(true);
         toast(t("auth.mfaRequiredToast"), { icon: "🔒" });
       } else if (
@@ -152,7 +178,7 @@ export default function LoginForm({
           value={identity}
           onChange={(e) => setIdentity(e.target.value)}
           error={fieldErrors.identity}
-          required
+          required={!googleProviderToken}
         />
         <div className="relative">
           <Input
@@ -166,7 +192,7 @@ export default function LoginForm({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             error={fieldErrors.password}
-            required
+            required={!googleProviderToken}
           />
           <button
             type="button"
