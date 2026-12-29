@@ -54,6 +54,7 @@ import { productPath } from "@/shared/lib/product-url";
 import { formatCurrency, formatDateTime } from "@/shared/lib/utils";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useMerchantNameMap, useTranslation } from "@/hooks";
+import { useAuthStore } from "@/stores";
 import OrderShipmentPanel from "./OrderShipmentPanel";
 import RateOrderItem from "./RateOrderItem";
 import RateOrderDialog, { type OrderSkuLookup } from "../list/RateOrderDialog";
@@ -102,6 +103,7 @@ function OrderDetailInner({ id }: { id: string }) {
   const qc = useQueryClient();
   const { t, locale } = useTranslation();
   const merchantNameById = useMerchantNameMap();
+  const currentUserId = useAuthStore((state) => state.user?.userId);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [orderIdCopied, setOrderIdCopied] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
@@ -333,7 +335,11 @@ function OrderDetailInner({ id }: { id: string }) {
       qc.invalidateQueries({ queryKey: ["orders"] });
       toast.success(t("orders.completeSuccess"));
     },
-    onError: (err) => toast.error(getErrorMessage(err)),
+    onError: (err) => {
+      toast.error(getErrorMessage(err, t("orders.completeFailed")));
+      void qc.invalidateQueries({ queryKey: qk.order(id) });
+      void qc.invalidateQueries({ queryKey: ["orders"] });
+    },
   });
 
   if (isLoading) {
@@ -379,6 +385,9 @@ function OrderDetailInner({ id }: { id: string }) {
     order.status === "PREPARING";
   const canReturn =
     order.status === "COMPLETED" && !returnsLoading && !activeReturn;
+  const canConfirmReceived =
+    order.status === "SHIPPED" &&
+    (!currentUserId || order.userId === currentUserId);
 
   const paymentMethodLabel = (() => {
     const pm = order.paymentMethodId?.toUpperCase();
@@ -853,13 +862,13 @@ function OrderDetailInner({ id }: { id: string }) {
             </div>
           )}
           <div className="flex gap-3">
-            {(order.status === "SHIPPED" || order.status === "DELIVERED") && (
+            {canConfirmReceived && (
               <Button
                 variant="primary"
                 size="sm"
                 className="flex-1 rounded-xl bg-gray-950 hover:bg-black text-white font-bold"
                 onClick={() => completeMutation.mutate()}
-                disabled={completeMutation.isPending}
+                loading={completeMutation.isPending}
               >
                 {t("orders.confirmReceived")}
               </Button>

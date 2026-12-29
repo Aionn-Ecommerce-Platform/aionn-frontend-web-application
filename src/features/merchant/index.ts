@@ -12,6 +12,7 @@ export {
   ProductImagesCard,
   VariantsCard,
 } from "./components/product-edit/ProductEditCards";
+export { ProductClassificationCard } from "./components/product-edit/ProductClassificationCard";
 export { useProductMediaUpload } from "./components/product-edit/useProductMediaUpload";
 export { ConsoleFilterDropdown } from "./components/shared/ConsoleFilterDropdown";
 export { ConsoleStatGrid } from "./components/shared/ConsoleStatGrid";

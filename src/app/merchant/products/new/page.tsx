@@ -11,6 +11,7 @@ import { productService } from "@/lib/services";
 import { getErrorMessage, getFieldErrors } from "@/shared/lib/errors";
 import { isVideoUrl } from "@/shared/lib/media";
 import {
+  ProductClassificationCard,
   ProductImagesCard,
   VariantsCard,
   useProductMediaUpload,
@@ -66,6 +67,9 @@ function NewProductInner() {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [brandId, setBrandId] = useState("");
+  const [categoryError, setCategoryError] = useState<string | undefined>();
   const [variants, setVariants] = useState<VariantDraft[]>([]);
   const [newVariant, setNewVariant] = useState<VariantDraft>(EMPTY_VARIANT);
   const [images, setImages] = useState<string[]>([]);
@@ -161,6 +165,13 @@ function NewProductInner() {
       setFieldErrors({ name: t("merchant.productNew.errorNameRequired") });
       return;
     }
+    if (categoryIds.length === 0) {
+      const message = t("merchant.productClassification.categoryRequired");
+      setCategoryError(message);
+      toast.error(message);
+      return;
+    }
+    setCategoryError(undefined);
     if (!variants.length) {
       toast.error(t("merchant.productNew.errorVariantRequired"));
       return;
@@ -174,7 +185,11 @@ function NewProductInner() {
     let productId = createdProductId;
     if (!productId) {
       try {
-        const product = await productService.create({ name: name.trim() });
+        const product = await productService.create({
+          name: name.trim(),
+          categoryIds,
+          brandId: brandId || null,
+        });
         productId = product.productId;
         setCreatedProductId(productId);
       } catch (err) {
@@ -221,7 +236,7 @@ function NewProductInner() {
 
     let savedContent = contentSaved;
     const trimmedDescription = description.trim();
-    if (!contentSaved && (trimmedDescription || images.length > 0)) {
+    if (!contentSaved) {
       try {
         const ordered = [...images];
         const coverIndex = ordered.findIndex((url) => !isVideoUrl(url));
@@ -233,6 +248,8 @@ function NewProductInner() {
           images: ordered,
           description: trimmedDescription,
           tags: [],
+          categoryIds,
+          brandId: brandId || null,
         });
         savedContent = true;
         setContentSaved(true);
@@ -296,6 +313,19 @@ function NewProductInner() {
             required
           />
         </div>
+
+        <ProductClassificationCard
+          categoryIds={categoryIds}
+          onCategoryIdsChange={(next) => {
+            setCategoryIds(next);
+            if (next.length > 0) setCategoryError(undefined);
+          }}
+          brandId={brandId}
+          onBrandIdChange={setBrandId}
+          categoryError={categoryError}
+          disabled={loading}
+          embedded
+        />
 
         <ProductImagesCard
           images={images}

@@ -5,21 +5,32 @@ import {
 } from "./order-card-actions";
 
 describe("getOrderCardActions", () => {
-  it("asks the buyer to confirm receipt for shipped or delivered orders", () => {
-    for (const status of ["SHIPPED", "DELIVERED"] as const) {
-      expect(
-        getOrderCardActions({
-          status,
-          hasUnreviewedItem: true,
-          hasActiveReturn: false,
-        }),
-      ).toMatchObject({
-        confirmReceived: true,
-        rate: false,
-        buyAgain: false,
-        requestReturn: false,
-      });
-    }
+  it("asks the buyer to confirm receipt only for shipped orders", () => {
+    expect(
+      getOrderCardActions({
+        status: "SHIPPED",
+        hasUnreviewedItem: true,
+        hasActiveReturn: false,
+      }),
+    ).toMatchObject({
+      confirmReceived: true,
+      rate: false,
+      buyAgain: false,
+      requestReturn: false,
+    });
+    expect(
+      getOrderCardActions({
+        status: "DELIVERED",
+        hasUnreviewedItem: true,
+        hasActiveReturn: false,
+      }),
+    ).toEqual({
+      confirmReceived: false,
+      rate: false,
+      buyAgain: false,
+      requestReturn: false,
+      viewReturn: false,
+    });
   });
 
   it("offers only rate (not buy again) for a completed order with unreviewed items", () => {
@@ -66,7 +77,6 @@ describe("getOrderCardActions", () => {
     ] as const;
     const withPrimaryAction = new Set([
       "SHIPPED",
-      "DELIVERED",
       "COMPLETED",
       "CANCELLED",
       "REJECTED",

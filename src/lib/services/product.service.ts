@@ -7,8 +7,19 @@ import type {
 } from "@/types";
 import { promotionService } from "./promotion.service";
 
-interface CreateProductInput {
+interface ProductClassificationInput {
+  categoryIds?: string[];
+  brandId?: string | null;
+}
+
+interface CreateProductInput extends ProductClassificationInput {
   name: string;
+}
+
+interface UpdateProductContentInput extends ProductClassificationInput {
+  images: string[];
+  description: string;
+  tags: string[];
 }
 
 interface DefineVariantInput {
@@ -82,6 +93,47 @@ function attachFlashSale(product: Product, matches: FlashSaleMatch[]): Product {
       skuOffers: Array.from(skuOffersMap.values()),
     },
   } satisfies Product;
+}
+
+function sameCategorySet(
+  left: string[] | undefined,
+  right: string[] | undefined,
+): boolean {
+  const a = left ?? [];
+  const b = right ?? [];
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/**
+ * Product create/content endpoints only handle name/content. Categories and
+ * brand are applied through their dedicated seller endpoints after the product
+ * exists so the seller's selection is never silently dropped.
+ */
+async function syncProductClassification(
+  product: Product,
+  input: ProductClassificationInput,
+): Promise<Product> {
+  let current = product;
+
+  if (
+    input.categoryIds &&
+    input.categoryIds.length > 0 &&
+    !sameCategorySet(current.categoryIds, input.categoryIds)
+  ) {
+    current = await api.put<Product>(
+      `/catalog/products/${product.productId}/categories`,
+      { categoryIds: input.categoryIds },
+    );
+  }
+
+  if (input.brandId && current.brandId !== input.brandId) {
+    current = await api.put<Product>(
+      `/catalog/products/${product.productId}/brand`,
+      { brandId: input.brandId },
+    );
+  }
+
+  return current;
 }
 
 export const productService = {
@@ -465,8 +517,11 @@ export const productService = {
     return api.post<void>(`/catalog/products/${productId}/view`, {});
   },
 
-  create(body: CreateProductInput) {
-    return api.post<Product>("/catalog/products", body);
+  async create(body: CreateProductInput) {
+    const created = await api.post<Product>("/catalog/products", {
+      name: body.name,
+    });
+    return syncProductClassification(created, body);
   },
   clone(productId: string) {
     return api.post<Product>(`/catalog/products/${productId}/clone`);
@@ -482,15 +537,16 @@ export const productService = {
   updateMedia(productId: string, body: UpdateMediaInput) {
     return api.put<Product>(`/catalog/products/${productId}/media`, body);
   },
-  updateContent(
-    productId: string,
-    body: {
-      images: string[];
-      description: string;
-      tags: string[];
-    },
-  ) {
-    return api.put<Product>(`/catalog/products/${productId}/content`, body);
+  async updateContent(productId: string, body: UpdateProductContentInput) {
+    const updated = await api.put<Product>(
+      `/catalog/products/${productId}/content`,
+      {
+        images: body.images,
+        description: body.description,
+        tags: body.tags,
+      },
+    );
+    return syncProductClassification(updated, body);
   },
   updateDescription(productId: string, description: string) {
     return api.put<Product>(`/catalog/products/${productId}/description`, {

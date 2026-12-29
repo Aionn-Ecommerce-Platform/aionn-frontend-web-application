@@ -17,6 +17,7 @@ import { confirmWithSwal } from "@/shared/lib/swal";
 import { isVideoUrl } from "@/shared/lib/media";
 import type { Product } from "@/types";
 import { ProductImagesCard, VariantsCard } from "./ProductEditCards";
+import { ProductClassificationCard } from "./ProductClassificationCard";
 
 function ConfirmActions({
   onCancel,
@@ -70,6 +71,11 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   const [description, setDescription] = useState(
     () => product.description ?? "",
   );
+  const [categoryIds, setCategoryIds] = useState<string[]>(
+    () => product.categoryIds ?? [],
+  );
+  const [brandId, setBrandId] = useState(() => product.brandId ?? "");
+  const [categoryError, setCategoryError] = useState<string | undefined>();
   const [images, setImages] = useState<string[]>(() => product.imageList ?? []);
   const [newVariant, setNewVariant] = useState({
     attributes: [{ attribute: "color", value: "" }],
@@ -94,9 +100,15 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   >(null);
   const [deactivateReason, setDeactivateReason] = useState("");
 
+  const originalCategoryIds = product.categoryIds ?? [];
+  const categoriesDirty =
+    categoryIds.length !== originalCategoryIds.length ||
+    categoryIds.some((id) => !originalCategoryIds.includes(id));
   const isDirty =
     description.trim() !== (product.description ?? "").trim() ||
-    JSON.stringify(images) !== JSON.stringify(product.imageList ?? []);
+    JSON.stringify(images) !== JSON.stringify(product.imageList ?? []) ||
+    categoriesDirty ||
+    brandId !== (product.brandId ?? "");
 
   function handleCopyProductId() {
     navigator.clipboard
@@ -140,6 +152,13 @@ function MerchantProductEditForm({ product }: { product: Product }) {
   });
 
   async function handleSaveAll() {
+    if (categoryIds.length === 0) {
+      const message = t("merchant.productClassification.categoryRequired");
+      setCategoryError(message);
+      toast.error(message);
+      return;
+    }
+    setCategoryError(undefined);
     const media = [...images];
     if (media.length > 0) {
       const coverIndex = media.findIndex((url) => !isVideoUrl(url));
@@ -162,6 +181,8 @@ function MerchantProductEditForm({ product }: { product: Product }) {
         images: media,
         description: trimmedDescription,
         tags: product.tags ?? [],
+        categoryIds,
+        brandId: brandId || null,
       });
       applyOptimistic(updated);
       setImages((current) =>
@@ -354,19 +375,27 @@ function MerchantProductEditForm({ product }: { product: Product }) {
     }
   }
 
-  function requestSubmitForReview() {
+  function canSubmitForReview(): boolean {
+    if (categoryIds.length === 0) {
+      const message = t("merchant.productClassification.categoryRequired");
+      setCategoryError(message);
+      toast.error(message);
+      return false;
+    }
     if (isDirty || uploading) {
       toast.error(t("merchant.productEdit.saveBeforeSubmit"));
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function requestSubmitForReview() {
+    if (!canSubmitForReview()) return;
     setConfirmAction("submit");
   }
 
   function confirmSubmitForReview() {
-    if (isDirty || uploading) {
-      toast.error(t("merchant.productEdit.saveBeforeSubmit"));
-      return;
-    }
+    if (!canSubmitForReview()) return;
     setConfirmAction(null);
     void handleSubmitForReview();
   }
@@ -457,6 +486,19 @@ function MerchantProductEditForm({ product }: { product: Product }) {
         </div>
 
         <div className="space-y-6 rounded-2xl border border-gray-400 bg-white p-6 shadow-xs sm:p-8">
+          <ProductClassificationCard
+            categoryIds={categoryIds}
+            onCategoryIdsChange={(next) => {
+              setCategoryIds(next);
+              if (next.length > 0) setCategoryError(undefined);
+            }}
+            brandId={brandId}
+            onBrandIdChange={setBrandId}
+            categoryError={categoryError}
+            disabled={savingAll}
+            allowClearBrand={!product.brandId}
+            embedded
+          />
           <ProductImagesCard
             images={images}
             uploading={uploading}

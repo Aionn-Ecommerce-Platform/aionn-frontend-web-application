@@ -2,6 +2,7 @@ import api from "@/shared/api";
 import type {
   InventoryItem,
   InventoryStats,
+  ManualAdjustmentType,
   PageResult,
   Reservation,
   StockTransfer,
@@ -113,7 +114,7 @@ export const inventoryService = {
   manualAdjustment(
     skuId: string,
     warehouseId: string,
-    body: { qty: number; type: string; reason?: string },
+    body: { qty: number; type: ManualAdjustmentType; reason?: string },
   ) {
     return api.post<InventoryItem>(
       `/inventory/items/${skuId}/${warehouseId}/manual-adjustment`,
