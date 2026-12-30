@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { Button, ConfirmDialog } from "@/shared/ui";
 import { orderService } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
-import { useCartStore } from "@/stores";
+import { useAuthStore, useCartStore } from "@/stores";
 import { useTranslation } from "@/hooks";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { getProductCoverImage } from "@/shared/lib/media";
@@ -35,6 +35,7 @@ export default function OrderCardActions({
   const router = useRouter();
   const queryClient = useQueryClient();
   const addItem = useCartStore((state) => state.addItem);
+  const currentUserId = useAuthStore((state) => state.user?.userId);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
 
@@ -52,6 +53,10 @@ export default function OrderCardActions({
     hasActiveReturn: Boolean(activeReturn),
   });
 
+  const canConfirmReceived =
+    actions.confirmReceived &&
+    (!currentUserId || order.userId === currentUserId);
+
   const completeMutation = useMutation({
     mutationFn: () => orderService.complete(order.orderId),
     onSuccess: (next) => {
@@ -60,7 +65,13 @@ export default function OrderCardActions({
       toast.success(t("orders.completeSuccess"));
       setConfirmOpen(false);
     },
-    onError: (err) => toast.error(getErrorMessage(err)),
+    onError: (err) => {
+      toast.error(getErrorMessage(err, t("orders.completeFailed")));
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({
+        queryKey: qk.order(order.orderId),
+      });
+    },
   });
 
   const buyAgainMutation = useMutation({
@@ -105,7 +116,7 @@ export default function OrderCardActions({
   });
 
   if (
-    !actions.confirmReceived &&
+    !canConfirmReceived &&
     !actions.rate &&
     !actions.buyAgain &&
     !actions.requestReturn &&
@@ -117,7 +128,7 @@ export default function OrderCardActions({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {actions.confirmReceived && (
+        {canConfirmReceived && (
           <Button
             size="sm"
             className="h-9 rounded-xl bg-gray-950 px-4 text-xs font-bold text-white hover:bg-black"

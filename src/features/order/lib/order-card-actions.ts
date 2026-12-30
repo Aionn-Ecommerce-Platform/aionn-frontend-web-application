@@ -25,8 +25,7 @@ export function getOrderCardActions(params: {
 }): OrderCardActions {
   const completed = params.status === "COMPLETED";
   return {
-    confirmReceived:
-      params.status === "SHIPPED" || params.status === "DELIVERED",
+    confirmReceived: params.status === "SHIPPED",
     rate: completed && params.hasUnreviewedItem,
     buyAgain:
       params.status === "CANCELLED" ||

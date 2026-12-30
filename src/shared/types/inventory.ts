@@ -15,6 +15,11 @@ export interface Warehouse {
   updatedAt: string;
 }
 
+export type ManualAdjustmentType =
+  | "MANUAL_INCREASE"
+  | "MANUAL_DECREASE"
+  | "DAMAGED";
+
 export interface InventoryItem {
   skuId: string;
   warehouseId: string;

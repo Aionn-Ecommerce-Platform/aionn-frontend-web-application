@@ -6,7 +6,11 @@ import { Button, Modal, Select } from "@/shared/ui";
 import { inventoryService } from "@/lib/services";
 import { getErrorMessage } from "@/shared/lib/errors";
 import { useTranslation } from "@/hooks";
-import type { InventoryItem } from "@/types";
+import {
+  MANUAL_ADJUSTMENT_LABEL_KEYS,
+  MANUAL_ADJUSTMENT_TYPES,
+} from "@/lib/domain/stock-adjustment";
+import type { InventoryItem, ManualAdjustmentType } from "@/types";
 export function AdjustModal({
   item,
   onClose,
@@ -18,12 +22,14 @@ export function AdjustModal({
 }) {
   const { t } = useTranslation();
   const [qty, setQty] = useState("");
-  const [type, setType] = useState("INBOUND");
+  const [type, setType] = useState<ManualAdjustmentType>("MANUAL_INCREASE");
   const [reason, setReason] = useState("");
+  const parsedQty = Number(qty);
+  const validQty = Number.isInteger(parsedQty) && parsedQty > 0;
   const mutation = useMutation({
     mutationFn: () =>
       inventoryService.manualAdjustment(item.skuId, item.warehouseId, {
-        qty: Number(qty),
+        qty: parsedQty,
         type,
         reason: reason.trim() || undefined,
       }),
@@ -48,26 +54,11 @@ export function AdjustModal({
             </label>
             <Select
               value={type}
-              onChange={setType}
-              options={[
-                {
-                  value: "INBOUND",
-                  label: t("merchant.inventory.adjustInbound"),
-                },
-                {
-                  value: "OUTBOUND",
-                  label: t("merchant.inventory.adjustOutbound"),
-                },
-                {
-                  value: "DAMAGED",
-                  label: t("merchant.inventory.adjustDamaged"),
-                },
-                { value: "LOST", label: t("merchant.inventory.adjustLost") },
-                {
-                  value: "RETURN_RESTOCK",
-                  label: t("merchant.inventory.adjustReturnRestock"),
-                },
-              ]}
+              onChange={(value) => setType(value as ManualAdjustmentType)}
+              options={MANUAL_ADJUSTMENT_TYPES.map((value) => ({
+                value,
+                label: t(MANUAL_ADJUSTMENT_LABEL_KEYS[value]),
+              }))}
             />
           </div>
           <div>
@@ -77,6 +68,8 @@ export function AdjustModal({
             <input
               type="number"
               min="1"
+              step="1"
+              inputMode="numeric"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
               className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
@@ -91,6 +84,7 @@ export function AdjustModal({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
+            maxLength={500}
             placeholder={t("merchant.inventory.reasonPlaceholder")}
             className="w-full px-3 py-2 border border-gray-400 rounded-lg text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
@@ -106,7 +100,7 @@ export function AdjustModal({
           <Button
             onClick={() => mutation.mutate()}
             loading={mutation.isPending}
-            disabled={!qty || Number(qty) <= 0}
+            disabled={!validQty}
           >
             {t("merchant.inventory.applyBtn")}
           </Button>

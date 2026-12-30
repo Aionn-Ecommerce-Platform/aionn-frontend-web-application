@@ -11,6 +11,7 @@ import { productService } from "@/lib/services";
 import { getErrorMessage, getFieldErrors } from "@/shared/lib/errors";
 import { isVideoUrl } from "@/shared/lib/media";
 import {
+  ProductClassificationCard,
   ProductImagesCard,
   VariantsCard,
   useProductMediaUpload,
@@ -66,12 +67,16 @@ function NewProductInner() {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [brandId, setBrandId] = useState("");
+  const [categoryError, setCategoryError] = useState<string | undefined>();
   const [variants, setVariants] = useState<VariantDraft[]>([]);
   const [newVariant, setNewVariant] = useState<VariantDraft>(EMPTY_VARIANT);
   const [images, setImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdProductId, setCreatedProductId] = useState<string | null>(null);
+  const [persistedBrandId, setPersistedBrandId] = useState("");
   const [savedVariantValues, setSavedVariantValues] = useState<string[]>([]);
   const [contentSaved, setContentSaved] = useState(false);
 
@@ -161,6 +166,13 @@ function NewProductInner() {
       setFieldErrors({ name: t("merchant.productNew.errorNameRequired") });
       return;
     }
+    if (categoryIds.length === 0) {
+      const message = t("merchant.productClassification.categoryRequired");
+      setCategoryError(message);
+      toast.error(message);
+      return;
+    }
+    setCategoryError(undefined);
     if (!variants.length) {
       toast.error(t("merchant.productNew.errorVariantRequired"));
       return;
@@ -174,9 +186,22 @@ function NewProductInner() {
     let productId = createdProductId;
     if (!productId) {
       try {
-        const product = await productService.create({ name: name.trim() });
+        const product = await productService.create(
+          {
+            name: name.trim(),
+            categoryIds,
+            brandId: brandId || null,
+          },
+          {
+            onProductCreated: (id) => {
+              productId = id;
+              setCreatedProductId(id);
+            },
+          },
+        );
         productId = product.productId;
         setCreatedProductId(productId);
+        if (brandId) setPersistedBrandId(brandId);
       } catch (err) {
         setFieldErrors(getFieldErrors(err));
         toast.error(
@@ -221,7 +246,7 @@ function NewProductInner() {
 
     let savedContent = contentSaved;
     const trimmedDescription = description.trim();
-    if (!contentSaved && (trimmedDescription || images.length > 0)) {
+    if (!contentSaved) {
       try {
         const ordered = [...images];
         const coverIndex = ordered.findIndex((url) => !isVideoUrl(url));
@@ -233,9 +258,12 @@ function NewProductInner() {
           images: ordered,
           description: trimmedDescription,
           tags: [],
+          categoryIds,
+          brandId: brandId || null,
         });
         savedContent = true;
         setContentSaved(true);
+        if (brandId) setPersistedBrandId(brandId);
       } catch (err) {
         failures += 1;
         toast.error(
@@ -296,6 +324,24 @@ function NewProductInner() {
             required
           />
         </div>
+
+        <ProductClassificationCard
+          categoryIds={categoryIds}
+          onCategoryIdsChange={(next) => {
+            setCategoryIds(next);
+            setContentSaved(false);
+            if (next.length > 0) setCategoryError(undefined);
+          }}
+          brandId={brandId}
+          onBrandIdChange={(next) => {
+            setBrandId(next);
+            setContentSaved(false);
+          }}
+          categoryError={categoryError}
+          disabled={loading}
+          allowClearBrand={!persistedBrandId}
+          embedded
+        />
 
         <ProductImagesCard
           images={images}
