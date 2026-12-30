@@ -76,6 +76,7 @@ function NewProductInner() {
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdProductId, setCreatedProductId] = useState<string | null>(null);
+  const [persistedBrandId, setPersistedBrandId] = useState("");
   const [savedVariantValues, setSavedVariantValues] = useState<string[]>([]);
   const [contentSaved, setContentSaved] = useState(false);
 
@@ -185,13 +186,22 @@ function NewProductInner() {
     let productId = createdProductId;
     if (!productId) {
       try {
-        const product = await productService.create({
-          name: name.trim(),
-          categoryIds,
-          brandId: brandId || null,
-        });
+        const product = await productService.create(
+          {
+            name: name.trim(),
+            categoryIds,
+            brandId: brandId || null,
+          },
+          {
+            onProductCreated: (id) => {
+              productId = id;
+              setCreatedProductId(id);
+            },
+          },
+        );
         productId = product.productId;
         setCreatedProductId(productId);
+        if (brandId) setPersistedBrandId(brandId);
       } catch (err) {
         setFieldErrors(getFieldErrors(err));
         toast.error(
@@ -253,6 +263,7 @@ function NewProductInner() {
         });
         savedContent = true;
         setContentSaved(true);
+        if (brandId) setPersistedBrandId(brandId);
       } catch (err) {
         failures += 1;
         toast.error(
@@ -318,12 +329,17 @@ function NewProductInner() {
           categoryIds={categoryIds}
           onCategoryIdsChange={(next) => {
             setCategoryIds(next);
+            setContentSaved(false);
             if (next.length > 0) setCategoryError(undefined);
           }}
           brandId={brandId}
-          onBrandIdChange={setBrandId}
+          onBrandIdChange={(next) => {
+            setBrandId(next);
+            setContentSaved(false);
+          }}
           categoryError={categoryError}
           disabled={loading}
+          allowClearBrand={!persistedBrandId}
           embedded
         />
 

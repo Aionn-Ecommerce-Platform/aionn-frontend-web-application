@@ -16,6 +16,14 @@ interface CreateProductInput extends ProductClassificationInput {
   name: string;
 }
 
+interface CreateProductOptions {
+  /**
+   * Invoked as soon as the creation POST succeeds, before classification is
+   * synced. Callers can retain the product ID even if classification fails.
+   */
+  onProductCreated?: (productId: string) => void;
+}
+
 interface UpdateProductContentInput extends ProductClassificationInput {
   images: string[];
   description: string;
@@ -517,10 +525,11 @@ export const productService = {
     return api.post<void>(`/catalog/products/${productId}/view`, {});
   },
 
-  async create(body: CreateProductInput) {
+  async create(body: CreateProductInput, options?: CreateProductOptions) {
     const created = await api.post<Product>("/catalog/products", {
       name: body.name,
     });
+    options?.onProductCreated?.(created.productId);
     return syncProductClassification(created, body);
   },
   clone(productId: string) {

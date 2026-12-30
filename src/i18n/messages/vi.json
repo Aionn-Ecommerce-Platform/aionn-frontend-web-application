@@ -1699,6 +1699,7 @@
     "mfaRequiredToast": "Vui lòng nhập mã xác thực hai lớp (MFA).",
     "mfaLabel": "Mã xác thực hai lớp",
     "mfaPlaceholder": "Nhập mã 6 số",
+    "usePasswordInstead": "Đăng nhập bằng mật khẩu",
     "accountLinkRequired": "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu, sau đó vào Cài đặt → Liên kết tài khoản để thêm Google.",
     "invalidCredentials": "Tên đăng nhập hoặc mật khẩu không chính xác.",
     "otpInvalid": "Mã OTP không chính xác. Vui lòng kiểm tra lại.",

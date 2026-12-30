@@ -1699,6 +1699,7 @@
     "mfaRequiredToast": "Please enter your two-factor authentication (MFA) code.",
     "mfaLabel": "Two-factor code",
     "mfaPlaceholder": "Enter the 6-digit code",
+    "usePasswordInstead": "Use password instead",
     "accountLinkRequired": "An account with this email already exists. Sign in with your password, then go to Settings → Linked accounts to add Google.",
     "invalidCredentials": "Invalid email/phone or password.",
     "otpInvalid": "Invalid OTP code. Please check and try again.",

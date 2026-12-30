@@ -8,7 +8,23 @@ import { useTranslation } from "@/hooks";
 import { brandService, categoryService } from "@/lib/services";
 import { qk } from "@/lib/query-keys";
 import { cn } from "@/shared/lib/utils";
-import type { CategoryTreeNode } from "@/types";
+import type { Brand, CategoryTreeNode } from "@/types";
+
+const BRAND_PAGE_SIZE = 100;
+
+async function listAllActiveBrands(): Promise<Brand[]> {
+  const firstPage = await brandService.list(0, BRAND_PAGE_SIZE, {
+    status: "ACTIVE",
+  });
+  const brands = [...firstPage.content];
+  for (let page = 1; page < firstPage.totalPages; page += 1) {
+    const nextPage = await brandService.list(page, BRAND_PAGE_SIZE, {
+      status: "ACTIVE",
+    });
+    brands.push(...nextPage.content);
+  }
+  return brands;
+}
 
 interface CategoryOption {
   id: string;
@@ -66,9 +82,9 @@ export function ProductClassificationCard({
     queryFn: () => categoryService.tree(),
     staleTime: 5 * 60_000,
   });
-  const { data: brandPage } = useQuery({
+  const { data: activeBrands } = useQuery({
     queryKey: ["brands", "active", "all"],
-    queryFn: () => brandService.list(0, 100, { status: "ACTIVE" }),
+    queryFn: listAllActiveBrands,
     staleTime: 5 * 60_000,
   });
 
@@ -93,7 +109,7 @@ export function ProductClassificationCard({
       ...(allowClearBrand
         ? [{ value: "", label: t("merchant.productClassification.noBrand") }]
         : []),
-      ...(brandPage?.content ?? []).map((brand) => ({
+      ...(activeBrands ?? []).map((brand) => ({
         value: brand.brandId,
         label: brand.name,
       })),
@@ -102,7 +118,7 @@ export function ProductClassificationCard({
       options.push({ value: brandId, label: brandId });
     }
     return options;
-  }, [brandPage, brandId, allowClearBrand, t]);
+  }, [activeBrands, brandId, allowClearBrand, t]);
 
   function toggleCategory(id: string) {
     if (disabled) return;
@@ -152,7 +168,9 @@ export function ProductClassificationCard({
                     onClick={() => toggleCategory(id)}
                     disabled={disabled}
                     className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-900"
-                    aria-label={t("merchant.productClassification.removeCategory")}
+                    aria-label={t(
+                      "merchant.productClassification.removeCategory",
+                    )}
                   >
                     <X size={12} />
                   </button>

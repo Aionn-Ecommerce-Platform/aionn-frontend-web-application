@@ -118,6 +118,18 @@ export default function LoginForm({
     locale,
   ]);
 
+  function handleSwitchToPasswordLogin() {
+    setGoogleProviderToken(null);
+    setNeedsMfa(false);
+    setMfaCode("");
+    setFieldErrors((prev) => {
+      if (!("mfaCode" in prev)) return prev;
+      const next = { ...prev };
+      delete next.mfaCode;
+      return next;
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -218,6 +230,19 @@ export default function LoginForm({
             error={fieldErrors.mfaCode}
             required
           />
+        )}
+
+        {googleProviderToken && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleSwitchToPasswordLogin}
+              disabled={loading}
+              className="text-sm font-medium text-brand hover:text-brand-strong transition-colors disabled:opacity-60"
+            >
+              {t("auth.usePasswordInstead")}
+            </button>
+          </div>
         )}
 
         <div className="flex items-center justify-between">
